@@ -136,18 +136,28 @@ async function run() {
       headers: { authorization: `Bearer ${bootstrapApiKey}` },
     })
 
+    const chatHeaders = {
+      authorization: `Bearer ${bootstrapApiKey}`,
+      'content-type': 'application/json',
+    }
     await expectStatus(`${baseUrl}/v1/chat/completions`, 400, {
       method: 'POST',
-      headers: {
-        authorization: `Bearer ${bootstrapApiKey}`,
-        'content-type': 'application/json',
-      },
+      headers: chatHeaders,
+      body: JSON.stringify({ model: 'deepseek-chat', messages: [] }),
+    })
+    // The smoke database has no provider accounts. Valid tool/JSON requests
+    // reach the router, which returns an OpenAI-shaped availability error.
+    const unavailable = await expectStatus(`${baseUrl}/v1/chat/completions`, 503, {
+      method: 'POST',
+      headers: chatHeaders,
       body: JSON.stringify({
         model: 'deepseek-chat',
         messages: [{ role: 'user', content: 'contract check' }],
-        tools: [],
+        tools: [{ type: 'function', function: { name: 'lookup', parameters: { type: 'object' } } }],
+        response_format: { type: 'json_object' },
       }),
     })
+    assert.equal((await unavailable.json()).error.code, 'no_available_account')
     await expectStatus(`${baseUrl}/v1/completions`, 404, {
       method: 'POST',
       headers: {

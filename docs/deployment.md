@@ -108,9 +108,9 @@ export CHAT2API_RELEASE_IMAGE="$(jq -er .rollback_tag "$release/previous/runtime
 project="$(jq -er .project "$release/previous/runtime.json")"
 test "$(docker image inspect -f '{{.Id}}' "$CHAT2API_RELEASE_IMAGE")" = \
   "$(jq -er .image_id "$release/previous/runtime.json")" || exit 1
-docker compose -p "$project" -f "$release/previous/compose.yaml" \
+docker compose --env-file "$release/previous/.env" -p "$project" -f "$release/previous/compose.yaml" \
   -f "$release/image.override.yaml" config -q
-docker compose -p "$project" -f "$release/previous/compose.yaml" \
+docker compose --env-file "$release/previous/.env" -p "$project" -f "$release/previous/compose.yaml" \
   -f "$release/image.override.yaml" up -d --no-build --pull never --no-deps gateway
 ```
 
