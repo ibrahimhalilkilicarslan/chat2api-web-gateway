@@ -7,4 +7,4 @@ image="chat2api-web-gateway:$sha"
 git -C "$root" archive "$sha" | docker build --build-arg "VCS_REF=$sha" --tag "$image" -
 actual=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")
 [[ "$actual" == "$sha" ]]
-docker image inspect --format 'id={{.Id}} digest={{.Descriptor.Digest}} revision={{index .Config.Labels "org.opencontainers.image.revision"}}' "$image"
+docker image inspect --format 'id={{.Id}} digest={{index .Descriptor "digest"}} revision={{index .Config.Labels "org.opencontainers.image.revision"}}' "$image"

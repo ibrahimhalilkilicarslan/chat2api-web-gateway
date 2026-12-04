@@ -26,7 +26,7 @@ ln -s -- "$secret_env" "$destination/.env"
 replayed=$(docker compose --env-file "$secret_env" -p "$project" -f "$destination/compose.yaml" config --hash gateway)
 [[ "$replayed" == "gateway $actual_hash" ]] || { echo 'Stored Compose inputs do not reproduce the running service hash' >&2; exit 1; }
 image_id=$(docker inspect --format '{{.Image}}' "$container")
-digest=$(docker image inspect --format '{{.Descriptor.Digest}}' "$image_id")
+digest=$(docker image inspect --format '{{index .Descriptor "digest"}}' "$image_id")
 revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image_id")
 [[ "$image_id" =~ ^sha256:[0-9a-f]{64}$ && "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
 [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || revision=''

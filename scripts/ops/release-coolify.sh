@@ -77,7 +77,7 @@ pnpm check
 readonly RELEASE_IMAGE="chat2api-web-gateway:${HEAD_SHA}"
 "${ROOT}/scripts/ops/build-release-image.sh" "$HEAD_SHA"
 tested_id=$(docker image inspect --format '{{.Id}}' "$RELEASE_IMAGE")
-tested_digest=$(docker image inspect --format '{{.Descriptor.Digest}}' "$tested_id")
+tested_digest=$(docker image inspect --format '{{index .Descriptor "digest"}}' "$tested_id")
 [[ "$tested_digest" =~ ^sha256:[0-9a-f]{64}$ ]] || fail 'tested image has no OCI digest'
 CHAT2API_SMOKE_IMAGE="$tested_id" pnpm smoke:container
 git show "${HEAD_SHA}:compose.yaml" > "$release_dir/source.compose.yaml"
