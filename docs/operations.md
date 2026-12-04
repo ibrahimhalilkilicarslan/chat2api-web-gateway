@@ -1,5 +1,17 @@
 # Operations Runbook
 
+## Production request-body limit
+
+In November 2026 the operator approved a 20 MiB HTTP body limit. Compose
+and the example environment use the same default. Explicit environment
+values take precedence. The change reused the existing image and volume.
+Reversing the limit requires restoring the former environment setting and
+applying it through an approved service recreation.
+
+Inline media has separate limits of four attachments, 6 MiB per file and
+12 MiB total decoded data. Keep clients within both the HTTP and decoded
+limits. The gateway rejects remote media URLs.
+
 ## Smoke checks
 
 Run `CHAT2API_SMOKE_IMAGE=<immutable-image-tag> pnpm smoke:container` before

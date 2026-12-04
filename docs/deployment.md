@@ -41,6 +41,14 @@ Store all real values only in Coolify secret configuration. Unrestricted
   a dedicated exact admin hostname where possible.
 - Never mount the Docker socket.
 
+### Existing production placement
+
+The October 2026 move changed the Coolify project and environment that own
+the existing gateway. The service and persistent volume kept their identities.
+Keep the exact placement IDs and rollback command in the restricted host
+record. A successful readiness response measures the gateway and SQLite.
+Account availability and JSON/SSE inference require separate acceptance.
+
 After deployment, create/update the DeepSeek web account through the HTTPS admin
 console, run its credential-only health check, then perform one explicit
 non-stream and stream smoke with non-sensitive prompts.
