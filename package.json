@@ -5,10 +5,10 @@
   "description": "Hardened, web-only OpenAI-compatible gateway for isolated DeepSeek web accounts.",
   "type": "module",
   "license": "GPL-3.0",
-  "packageManager": "pnpm@11.18.0",
+  "packageManager": "pnpm@12.25.1",
   "engines": {
-    "node": ">=22.0.0",
-    "pnpm": ">=11.0.0"
+    "node": ">=26.14.0 <27",
+    "pnpm": ">=12.25.1 <13"
   },
   "scripts": {
     "setup": "node scripts/setup.mjs",
@@ -36,7 +36,7 @@
     "restore:drill": "node scripts/restore-drill.mjs",
     "licenses:check": "node scripts/license-audit.mjs",
     "history:scan": "bash scripts/history-secret-scan.sh",
-    "ops:check": "bash -n scripts/install.sh scripts/show-admin-token.sh scripts/history-secret-scan.sh scripts/ops/*.sh",
+    "ops:check": "bash -c 'set -e; for script in scripts/*.sh scripts/ops/*.sh; do bash -n \"$script\"; done'",
     "smoke:container": "node scripts/container-smoke.mjs",
     "smoke:remote": "node scripts/remote-smoke.mjs",
     "smoke:compat": "node scripts/compatibility-smoke.mjs",
@@ -48,22 +48,22 @@
     "@fastify/cors": "11.3.0",
     "@fastify/helmet": "13.1.0",
     "@fastify/rate-limit": "11.1.0",
-    "@fastify/static": "10.1.2",
+    "@fastify/static": "10.1.12",
     "@fontsource-variable/jetbrains-mono": "5.3.0",
     "@fontsource-variable/manrope": "5.3.0",
-    "axios": "1.18.1",
+    "axios": "1.21.1",
     "better-sqlite3": "13.0.2",
     "dotenv": "17.4.2",
-    "fastify": "5.10.0",
+    "fastify": "5.12.8",
     "lucide-react": "1.27.0",
     "react": "19.2.8",
     "react-dom": "19.2.8",
-    "zod": "4.4.3"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@types/better-sqlite3": "7.6.13",
-    "@types/node": "22.15.30",
+    "@types/node": "26.6.11",
     "@types/react": "19.2.17",
     "@types/react-dom": "19.2.3",
     "@vitejs/plugin-react": "6.0.4",

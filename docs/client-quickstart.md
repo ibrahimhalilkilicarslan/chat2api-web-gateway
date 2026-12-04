@@ -23,10 +23,11 @@ date, and an IP/CIDR allowlist where the client has stable egress addresses.
 Rotate a key in the admin console, migrate the client during the selected grace
 period, then verify that the old key expires.
 
-The gateway supports text-only `GET /v1/models` and
-`POST /v1/chat/completions`. It rejects tools, media, JSON mode, arbitrary
-sampling controls, `/v1/completions`, and `/v1/responses` rather than silently
-emulating them.
+Use `GET /v1/models` for the available models and `POST /v1/chat/completions`
+for JSON or server-sent events. Chat completions accepts function tools,
+`tool_choice`, `response_format` and bounded inline media on supported
+models. Clients execute any returned tool calls. The deployed gateway
+version determines the features available to a client.
 
 Never put API keys in query strings, source code, browser bundles, screenshots,
 support tickets, or command-line history.

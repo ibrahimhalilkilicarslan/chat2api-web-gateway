@@ -44,3 +44,12 @@ pnpm smoke:container
   smoke test.
 - Provider web-session automation may violate provider terms or trigger account
   controls; document this operational risk rather than hiding it.
+
+## Project continuity
+
+The shared engineering standards apply alongside these gateway invariants.
+The same lead agent maintains this repository and the companion Session
+Connector. Read `docs/agents/CURRENT.md` and `docs/agents/DECISIONS.md` for
+the active checkpoint, protocol boundary and production authority. Use the
+Node and pnpm versions pinned in the repository. Release identity and
+database recovery are described in `docs/deployment.md` and `docs/operations.md`.

@@ -67,10 +67,39 @@ printf '%s\t%s\t%s\n' \
   > "${STATE_DIR}/release.previous-image"
 chmod 0600 "${STATE_DIR}/release.previous-image"
 
+release_root="${HOME}/.local/share/chat2api-web-gateway/operations/releases"
+install -d -m 0700 "$release_root"
+release_dir=$(mktemp -d "$release_root/$(date -u +%Y%m%dT%H%M%SZ)-${HEAD_SHA}.XXXXXXXX")
+secret_dir="${HOME}/.config/chat2api-web-gateway/releases/$(basename "$release_dir")"
+"${ROOT}/scripts/ops/capture-compose.sh" "$PREVIOUS_CONTAINER" "$release_dir/previous" "$secret_dir/previous.env"
+
 pnpm check
 readonly RELEASE_IMAGE="chat2api-web-gateway:${HEAD_SHA}"
-docker build --tag "${RELEASE_IMAGE}" .
-CHAT2API_SMOKE_IMAGE="${RELEASE_IMAGE}" pnpm smoke:container
+"${ROOT}/scripts/ops/build-release-image.sh" "$HEAD_SHA"
+tested_id=$(docker image inspect --format '{{.Id}}' "$RELEASE_IMAGE")
+tested_digest=$(docker image inspect --format '{{.Descriptor.Digest}}' "$tested_id")
+[[ "$tested_digest" =~ ^sha256:[0-9a-f]{64}$ ]] || fail 'tested image has no OCI digest'
+CHAT2API_SMOKE_IMAGE="$tested_id" pnpm smoke:container
+git show "${HEAD_SHA}:compose.yaml" > "$release_dir/source.compose.yaml"
+git show "${HEAD_SHA}:compose.release.yaml" > "$release_dir/image.override.yaml"
+jq -n --arg sha "$HEAD_SHA" --arg id "$tested_id" --arg digest "$tested_digest" \
+  --arg compose "$(sha256sum "$release_dir/source.compose.yaml" | cut -d' ' -f1)" \
+  --arg overlay "$(sha256sum "$release_dir/image.override.yaml" | cut -d' ' -f1)" \
+  '{revision:$sha,tested_image_id:$id,tested_digest:$digest,compose_sha256:$compose,
+    override_sha256:$overlay,local_smoke:"passed",rollback:"previous/runtime.json"}' > "$release_dir/candidate.json"
+
+# The Coolify resource must already select this local image. A separate remote
+# build could produce different bytes even for the same Git revision.
+if ! curl --silent --show-error --fail --connect-timeout 10 --max-time 30 --config - <<EOF | \
+  jq -er '.docker_compose_raw | strings | select(length > 0)' | \
+  docker compose -p chat2api-release-check -f - config --no-interpolate --no-env-resolution --format json | \
+  jq -e --arg image "$RELEASE_IMAGE" '.services.gateway | .image == $image and .build == null and .pull_policy == "never"' >/dev/null
+url = "${COOLIFY_URL}/api/v1/applications/${COOLIFY_RESOURCE_UUID}"
+header = "Authorization: Bearer ${COOLIFY_TOKEN}"
+EOF
+then
+  fail 'configure Coolify Compose to use the tested literal SHA tag, pull_policy never and no build'
+fi
 
 CHAT2API_COMPOSE_PROJECT="${CHAT2API_COMPOSE_PROJECT}" \
 CHAT2API_STATE_DIR="${STATE_DIR}" \
@@ -117,12 +146,23 @@ while (( $(date +%s) < deadline )); do
 done
 [[ -n "${new_container}" ]] || fail 'new production container did not become healthy before timeout'
 
+"${ROOT}/scripts/ops/capture-compose.sh" "$new_container" "$release_dir/deployed" "$secret_dir/deployed.env"
+jq -e --arg id "$tested_id" --arg digest "$tested_digest" --arg sha "$HEAD_SHA" \
+  '.image_id == $id and .image_digest == $digest and .revision == $sha' \
+  "$release_dir/deployed/runtime.json" >/dev/null || fail 'running image differs from the accepted candidate'
+
 set -a
 # shellcheck disable=SC1090
 source "${REMOTE_ENV}"
 set +a
 pnpm smoke:remote
 "${ROOT}/scripts/ops/check-production-health.sh"
+
+jq -n --arg at "$(date -u +%FT%TZ)" --arg sha "$HEAD_SHA" \
+  --arg container "$new_container" --arg id "$tested_id" --arg digest "$tested_digest" \
+  '{accepted_at:$at,revision:$sha,container:$container,image_id:$id,digest:$digest,
+    health:"passed",remote_smoke:"passed",deployed:"deployed/runtime.json",rollback:"previous/runtime.json"}' \
+  > "$release_dir/accepted.json"
 
 printf '%s\t%s\t%s\n' \
   "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \

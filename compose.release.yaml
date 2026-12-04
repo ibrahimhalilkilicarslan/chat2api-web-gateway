@@ -1,0 +1,5 @@
+services:
+  gateway:
+    build: !reset null
+    image: ${CHAT2API_RELEASE_IMAGE:?set the tested gateway image}
+    pull_policy: never

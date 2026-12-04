@@ -47,9 +47,7 @@ users, source files, screenshots, or chat conversations.
 ## Manual or developer setup
 
 ```bash
-corepack enable
-corepack prepare pnpm@11.18.0 --activate
-pnpm install --frozen-lockfile
+mise exec -- pnpm install --frozen-lockfile
 pnpm setup -- --origin https://gateway.example.com
 pnpm doctor
 docker compose up -d --build

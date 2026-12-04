@@ -86,6 +86,30 @@ content and never modifies the source backup.
 Back up the master encryption key separately from the database. Test restoration
 periodically in an isolated environment.
 
+### Encrypted online snapshot and isolated restore
+
+On the Linux Docker host, use a private off-volume directory and a random
+recovery key file owned by the operator (0600). Keep another protected copy
+of that key and the gateway master key with the recovery custodian.
+
+```bash
+scripts/ops/encrypted-snapshot.sh backup "$container_id" "$archive" "$keyfile"
+scripts/ops/encrypted-snapshot.sh verify "$image_id" "$archive" "$keyfile"
+```
+
+The backup helper mounts the named gateway data volume read-only, opens SQLite
+with its online backup API and stages the result in private tmpfs. The host
+encrypts the stream with GnuPG. An independent helper decrypts into fresh
+tmpfs, opens the restored database and checks integrity, foreign keys and
+expected tables before publishing the archive. Both helpers use the running
+image ID, UID 10001, disabled container logging and disabled networking.
+Allow for the 256 MiB scratch limit when the database grows.
+
+The installed scheduled runner uses its original SQLite file format. Switching
+the schedule to encrypted snapshots also requires adapting its freshness and
+retention checks, testing key recovery off-host and retaining the last known
+recoverable generation through the transition.
+
 ### Automated host operations
 
 The repository includes least-privilege host runners that use the existing

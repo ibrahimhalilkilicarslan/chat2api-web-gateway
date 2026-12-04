@@ -3,9 +3,7 @@
 ## Development
 
 ```bash
-corepack enable
-corepack prepare pnpm@11.18.0 --activate
-pnpm install --frozen-lockfile
+mise exec -- pnpm install --frozen-lockfile
 pnpm setup -- --origin http://localhost:8080
 pnpm check
 ```

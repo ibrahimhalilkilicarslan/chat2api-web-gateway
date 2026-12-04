@@ -3,7 +3,7 @@
 [![CI](https://github.com/ibrahimhalilkilicarslan/chat2api-web-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/ibrahimhalilkilicarslan/chat2api-web-gateway/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/ibrahimhalilkilicarslan/chat2api-web-gateway?display_name=tag)](https://github.com/ibrahimhalilkilicarslan/chat2api-web-gateway/releases)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-34d399.svg)](LICENSE)
-[![Node.js 22](https://img.shields.io/badge/node-22.x-0f766e.svg)](package.json)
+[![Node.js 26](https://img.shields.io/badge/node-26.x-0f766e.svg)](package.json)
 
 A security-hardened, self-hosted OpenAI-compatible gateway for
 operator-authorized DeepSeek web sessions. It combines a focused API surface
@@ -216,12 +216,10 @@ before production use. Report vulnerabilities privately through
 
 ## Development
 
-Requirements: Node.js `22.22.2+`, Corepack, and pnpm `11.18.0`.
+Requirements: Node.js `26.14.0` and pnpm `12.25.1`.
 
 ```bash
-corepack enable
-corepack prepare pnpm@11.18.0 --activate
-pnpm install --frozen-lockfile
+mise exec -- pnpm install --frozen-lockfile
 pnpm setup -- --origin http://localhost:8080
 pnpm doctor
 docker compose -f compose.yaml -f compose.local.yaml up -d --build
@@ -230,10 +228,10 @@ docker compose -f compose.yaml -f compose.local.yaml up -d --build
 Run the complete local gate:
 
 ```bash
-pnpm check
-docker compose -f compose.yaml -f compose.local.yaml config
-docker build --tag chat2api-web-gateway:local .
-pnpm smoke:container
+mise exec -- pnpm check
+docker compose -f compose.yaml -f compose.local.yaml config -q
+scripts/ops/build-release-image.sh HEAD
+CHAT2API_SMOKE_IMAGE="chat2api-web-gateway:$(git rev-parse HEAD)" mise exec -- pnpm smoke:container
 ```
 
 A live provider smoke requires a dedicated test account and explicit operator

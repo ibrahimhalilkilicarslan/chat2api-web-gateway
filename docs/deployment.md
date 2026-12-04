@@ -68,24 +68,52 @@ non-stream and stream smoke with non-sensitive prompts.
 
 Never replace the persistent volume with an empty directory during rollback.
 
-The release helper records the previous image ID but intentionally never
-restores data automatically:
+## Release identity and acceptance
+
+Build the candidate from a Git commit with `scripts/ops/build-release-image.sh HEAD`. The builder archives the committed tree and labels the runtime image
+with the full revision. Use the resulting SHA tag and OCI digest for the smoke
+test. Store the platform-specific image descriptor on the same Docker host.
+
+For an approved Coolify deployment, configure its single gateway service to
+use the tested literal SHA tag, `pull_policy: never` and an image-only Compose
+definition. The versioned `compose.release.yaml` override removes the build
+section from the base definition. Preserve the production routing labels,
+external networks, existing data volume and environment source when preparing
+the Coolify definition. Validate it privately with `docker compose config -q`.
+The release command checks the resource's configured image before deploying.
+
+Run `scripts/ops/release-coolify.sh` with the existing private Coolify client
+environment and Compose project. The command gates on the published main
+commit, local checks and container smoke. Each attempt creates a private
+directory under `~/.local/share/chat2api-web-gateway/operations/releases/`.
+It records the candidate, retains the previous image under a rollback tag,
+and copies the actual Compose inputs. Environment values live under
+`~/.config/chat2api-web-gateway/releases/`. Capturing each service requires
+its Compose file and its original working directory's `.env` to reproduce
+the container's effective configuration hash. Raw resolved Compose output
+belongs in neither Git nor a delivery package.
+
+A deployment earns `accepted.json` only after the healthy container matches
+the candidate revision, image ID and OCI digest, its Compose input reproduces
+its service hash, and the configured remote and host checks pass. Set a remote
+inference smoke model only for a separately approved provider test.
+
+For rollback, read the project and rollback tag from `previous/runtime.json`
+and verify the local tag still resolves to its recorded image ID. Select the
+prior retained configuration in Coolify. An approved same-host recovery can
+also use the saved manifest with the versioned image-only override:
 
 ```bash
-COOLIFY_URL=https://coolify.example.com \
-COOLIFY_TOKEN="<private-token>" \
-COOLIFY_RESOURCE_UUID="<resource-uuid>" \
-CHAT2API_COMPOSE_PROJECT="<compose-project>" \
-scripts/ops/release-coolify.sh
+export CHAT2API_RELEASE_IMAGE="$(jq -er .rollback_tag "$release/previous/runtime.json")"
+project="$(jq -er .project "$release/previous/runtime.json")"
+test "$(docker image inspect -f '{{.Id}}' "$CHAT2API_RELEASE_IMAGE")" = \
+  "$(jq -er .image_id "$release/previous/runtime.json")" || exit 1
+docker compose -p "$project" -f "$release/previous/compose.yaml" \
+  -f "$release/image.override.yaml" config -q
+docker compose -p "$project" -f "$release/previous/compose.yaml" \
+  -f "$release/image.override.yaml" up -d --no-build --pull never --no-deps gateway
 ```
 
-When the release runs on the Coolify host itself, `COOLIFY_URL` may use the
-loopback API origin, for example `http://127.0.0.1:8000`. Plain HTTP is rejected
-for every non-loopback host.
-
-It requires a clean commit equal to `origin/main`, runs the complete quality
-gate, immutable local image smoke, verified backup, Coolify deployment, new
-container health, and remote smoke. A host-side file lock rejects overlapping
-release attempts. If deployment fails, select the recorded previous
-deployment/image in Coolify. Restore SQLite only after a proven data fault and
-an isolated restore drill.
+Use the same project and volume throughout. Recheck the running image,
+readiness and API authentication after rollback. SQLite restore is a separate
+recovery decision.

@@ -1,19 +1,17 @@
 # syntax=docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
-FROM node:22.22.2-bookworm-slim@sha256:9f6d5975c7dca860947d3915877f85607946403fc55349f39b4bc3688448bb6e AS build
+FROM node:26.14.0-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS build
 
-ENV PNPM_HOME=/pnpm
-ENV PATH="${PNPM_HOME}:${PATH}"
 WORKDIR /app
 
 RUN apt-get update \
   && apt-get install -y --no-install-recommends build-essential python3 \
-  && rm -rf /var/lib/apt/lists/* \
-  && corepack enable \
-  && corepack prepare pnpm@11.18.0 --activate
+  && rm -rf /var/lib/apt/lists/*
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN npm install --prefix /opt/pnpm --no-audit --no-fund "$(node -p "require('./package.json').packageManager")"
+ENV PATH="/opt/pnpm/node_modules/.bin:${PATH}"
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
-  pnpm install --frozen-lockfile
+  pnpm install --store-dir=/pnpm/store --frozen-lockfile
 
 COPY tsconfig*.json vite.config.ts vitest.config.ts eslint.config.js ./
 COPY scripts ./scripts
@@ -30,7 +28,10 @@ RUN pnpm lint \
   && pnpm security:check \
   && pnpm prune --prod
 
-FROM node:22.22.2-bookworm-slim@sha256:9f6d5975c7dca860947d3915877f85607946403fc55349f39b4bc3688448bb6e AS runtime
+FROM node:26.14.0-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS runtime
+
+ARG VCS_REF
+LABEL org.opencontainers.image.revision="${VCS_REF}"
 
 ENV NODE_ENV=production
 ENV CHAT2API_HOST=0.0.0.0

@@ -10,10 +10,10 @@ const allowedLicenses = new Set([
 ])
 
 const pnpmCli = process.env.npm_execpath
-const command = pnpmCli ? process.execPath : 'pnpm'
-const args = pnpmCli
-  ? [pnpmCli, 'licenses', 'list', '--prod', '--json']
-  : ['licenses', 'list', '--prod', '--json']
+const isJavaScriptCli = pnpmCli && /\.[cm]?js$/i.test(pnpmCli)
+const command = isJavaScriptCli ? process.execPath : (pnpmCli || 'pnpm')
+const args = ['licenses', 'list', '--prod', '--json']
+if (isJavaScriptCli) args.unshift(pnpmCli)
 
 const result = spawnSync(command, args, {
   encoding: 'utf8',
@@ -50,6 +50,11 @@ for (const entries of Object.values(report)) {
       packageVersions.add(`${entry.name}@${version}`)
     }
   }
+}
+
+if (!packageVersions.size) {
+  process.stderr.write('Production license audit failed: empty package report.\n')
+  process.exit(1)
 }
 
 process.stdout.write(

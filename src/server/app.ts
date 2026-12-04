@@ -42,8 +42,9 @@ export async function buildApp(
   config: RuntimeConfig,
   dependencies: AppDependencies = {},
 ): Promise<FastifyInstance> {
+  const trustedHops = config.trustProxy
   const app = Fastify({
-    trustProxy: config.trustProxy,
+    trustProxy: trustedHops === false ? false : (_address, hop) => hop < trustedHops,
     bodyLimit: config.maxBodyBytes,
     requestTimeout: config.requestTimeoutMs,
     connectionTimeout: config.requestTimeoutMs + 5000,

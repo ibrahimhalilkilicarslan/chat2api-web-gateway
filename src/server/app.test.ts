@@ -871,3 +871,18 @@ describe('gateway HTTP security contract', () => {
     expect(JSON.stringify(storeManager.listAuditLogs(20))).not.toContain('invalid-token-that-must-remain-private')
   })
 })
+
+it('resolves the client IP at the configured proxy hop', async () => {
+  const app = await buildApp({ ...config, trustProxy: 1 }, { accountHealthChecker })
+  try {
+    app.get('/fixture-client-ip', (request) => request.ip)
+    const result = await app.inject({
+      url: '/fixture-client-ip',
+      remoteAddress: '127.0.0.1',
+      headers: { 'x-forwarded-for': '192.0.2.10, 192.0.2.20' },
+    })
+    expect(result.body).toBe('192.0.2.20')
+  } finally {
+    await app.close()
+  }
+})
