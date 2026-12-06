@@ -60,17 +60,17 @@ export class RequestForwarder {
         web_search: request.web_search,
         reasoning_effort: request.reasoning_effort,
       }, context.signal)
-      const finalizeSession = async (outcome: DeepSeekStreamOutcome) => {
+      const finalizeSession = (outcome: DeepSeekStreamOutcome) => {
         if (
           outcome.status === 'success'
           || outcome.errorCode === 'provider_account_suspended'
           || outcome.errorCode === 'provider_rate_limited'
           || outcome.errorCode === 'provider_expert_busy'
         ) {
-          await adapter.releaseSession(sessionId)
+          adapter.releaseSession(sessionId)
           return
         }
-        await adapter.invalidateSession(sessionId)
+        adapter.invalidateSession(sessionId)
       }
 
       if (response.status >= 400) {
@@ -78,12 +78,12 @@ export class RequestForwarder {
         try {
           body = await readBoundedProviderBody(response.data)
         } catch (error) {
-          await finalizeSession({ status: 'interrupted' })
+          finalizeSession({ status: 'interrupted' })
           throw error
         }
         const providerError = providerErrorFromJsonResponse(body)
         const code = providerError?.code ?? statusCode(response.status)
-        await finalizeSession({ status: 'provider_error', errorCode: code })
+        finalizeSession({ status: 'provider_error', errorCode: code })
         return {
           success: false,
           status: providerError?.status ?? response.status,
@@ -101,15 +101,15 @@ export class RequestForwarder {
         try {
           body = await readBoundedProviderBody(response.data)
         } catch (error) {
-          await finalizeSession({ status: 'interrupted' })
+          finalizeSession({ status: 'interrupted' })
           throw error
         }
         const providerError = providerErrorFromJsonResponse(body)
         if (providerError) {
-          await finalizeSession({ status: 'provider_error', errorCode: providerError.code })
+          finalizeSession({ status: 'provider_error', errorCode: providerError.code })
           throw providerError
         }
-        await finalizeSession({ status: 'provider_error', errorCode: 'provider_protocol_changed' })
+        finalizeSession({ status: 'provider_error', errorCode: 'provider_protocol_changed' })
         throw new DeepSeekProviderError(
           'provider_protocol_changed',
           502,

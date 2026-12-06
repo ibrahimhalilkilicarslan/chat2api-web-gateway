@@ -81,8 +81,8 @@ flowchart LR
 ```
 
 Each upstream conversation is leased to only one request at a time. Successful
-leases can be reused for a short configurable TTL to reduce session churn;
-invalid or expired leases are retired. Set the TTL to zero for fresh-session
+leases can be reused for a short configurable TTL. When a lease expires or a
+request fails, the gateway preserves the conversation in the DeepSeek account. Set the TTL to zero for fresh-session
 isolation. Public response IDs never expose upstream conversation identifiers.
 
 ## Quick install

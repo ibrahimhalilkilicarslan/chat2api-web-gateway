@@ -16,7 +16,8 @@
 5. `DeepSeekStreamHandler` emits gateway-owned OpenAI-style IDs and sanitized
    text/citation output.
 6. Successful leases return to the short-lived idle pool. Expired, invalid,
-   timed-out, or abandoned leases are retired with best-effort deletion.
+   timed-out, or abandoned leases are removed from gateway memory. The provider
+   keeps the conversation under the account’s retention policy.
 
 The in-memory lease pool stores only opaque upstream conversation IDs and never
 prompt or response bodies. Clients preserve context by resending prior text

@@ -11,7 +11,7 @@
   PNG/JPEG/WebP/PDF magic-byte validation
 - Request, first-byte, and stream-idle timeouts with client-abort propagation
 - Exclusive upstream session leases with configurable zero-TTL isolation and
-  best-effort retirement
+  local lease retirement that preserves provider conversation history
 - Gateway-owned opaque response IDs
 - Bounded priority queues, account concurrency limits, failover, cooldowns, and
   credential health checks

@@ -105,14 +105,16 @@ describe('DeepSeekAdapter request isolation', () => {
     expect(createdSessions).toEqual(expect.arrayContaining([first.sessionId, second.sessionId]))
     expect(completionSessions).toEqual(expect.arrayContaining([first.sessionId, second.sessionId]))
 
-    await Promise.all([
-      adapter.deleteSession(first.sessionId),
-      adapter.deleteSession(second.sessionId),
-    ])
-    expect(deletedSessions).toEqual(expect.arrayContaining([first.sessionId, second.sessionId]))
+    adapter.releaseSession(first.sessionId)
+    adapter.invalidateSession(second.sessionId)
+    expect(DeepSeekAdapter.sessionPoolState()).toMatchObject({ active: 0, idle: 1, invalidated: 1 })
+    expect(deletedSessions).toEqual([])
   })
 
-  it('reuses a released upstream session for sequential requests', async () => {
+  it.each([
+    { ttl: 300_000, created: 1, reused: 1 },
+    { ttl: 0, created: 2, reused: 0 },
+  ])('preserves conversations across release and credential replacement with TTL $ttl', async ({ ttl, created, reused }) => {
     let sequence = 0
     const createdSessions: string[] = []
     const deletedSessions: string[] = []
@@ -139,23 +141,36 @@ describe('DeepSeekAdapter request isolation', () => {
         throw new Error(`Unexpected endpoint: ${url}`)
       }),
     }
-    const adapter = new DeepSeekAdapter(provider, account(), { http, requestTimeoutMs: 5000 })
+    const owner = account()
+    const adapter = new DeepSeekAdapter(provider, owner, { http, sessionTtlMs: ttl })
 
     const first = await adapter.chatCompletion({
       model: 'deepseek-v4-pro',
       messages: [{ role: 'user', content: 'first request' }],
     })
-    await adapter.releaseSession(first.sessionId)
+    adapter.releaseSession(first.sessionId)
     const second = await adapter.chatCompletion({
       model: 'deepseek-v4-pro',
       messages: [{ role: 'user', content: 'second request' }],
     })
 
-    expect(second.sessionId).toBe(first.sessionId)
-    expect(createdSessions).toEqual([first.sessionId])
+    expect(second.sessionId === first.sessionId).toBe(reused === 1)
+    expect(createdSessions).toHaveLength(created)
+    expect(DeepSeekAdapter.sessionPoolState()).toMatchObject({ created, reused })
+    adapter.releaseSession(second.sessionId)
+
+    const replacement = new DeepSeekAdapter(provider, {
+      ...owner,
+      credentials: { token: randomUUID() },
+    }, { http, sessionTtlMs: ttl })
+    const third = await replacement.chatCompletion({
+      model: 'deepseek-v4-pro',
+      messages: [{ role: 'user', content: 'third request' }],
+    })
+    expect(third.sessionId).not.toBe(second.sessionId)
+    replacement.invalidateSession(third.sessionId)
+    DeepSeekAdapter.clearSessionPool()
     expect(deletedSessions).toEqual([])
-    expect(DeepSeekAdapter.sessionPoolState()).toMatchObject({ created: 1, reused: 1 })
-    await adapter.releaseSession(second.sessionId)
   })
 
   it('uploads inline files, waits for processing, and forwards ref_file_ids', async () => {
@@ -200,9 +215,6 @@ describe('DeepSeekAdapter request isolation', () => {
             headers: {},
           }
         }
-        if (url.endsWith('/chat_session/delete')) {
-          return { status: 200, data: { code: 0 }, headers: {} }
-        }
         throw new Error(`Unexpected endpoint: ${url}`)
       }),
     }
@@ -242,7 +254,10 @@ describe('DeepSeekAdapter request isolation', () => {
       ref_file_ids: ['file-1'],
       prompt: expect.stringContaining('[Attached files: receipt.pdf]'),
     })
-    await adapter.releaseSession(completion.sessionId)
+    const requestsBeforeRelease = http.post.mock.calls.length
+    adapter.releaseSession(completion.sessionId)
+    expect(http.post).toHaveBeenCalledTimes(requestsBeforeRelease)
+    expect(DeepSeekAdapter.sessionPoolState()).toMatchObject({ active: 0, idle: 0, retired: 1 })
   })
 
   it('rejects direct expert media input before contacting DeepSeek', async () => {
@@ -315,7 +330,7 @@ describe('DeepSeekAdapter request isolation', () => {
     })
   })
 
-  it('deletes a newly created session when setup fails', async () => {
+  it('discards the local lease and preserves the conversation when setup fails', async () => {
     const deletedSessions: string[] = []
     const http = {
       get: vi.fn(async () => successData({ token: 'short-lived-access-token' })),
@@ -342,7 +357,8 @@ describe('DeepSeekAdapter request isolation', () => {
       code: 'provider_protocol_changed',
       status: 502,
     })
-    expect(deletedSessions).toEqual(['failed-session'])
+    expect(DeepSeekAdapter.sessionPoolState()).toMatchObject({ active: 0, idle: 0, invalidated: 1 })
+    expect(deletedSessions).toEqual([])
   })
 
   it('escapes provider control markers and propagates the client abort signal', async () => {
@@ -359,7 +375,7 @@ describe('DeepSeekAdapter request isolation', () => {
         data?: unknown,
         config?: { signal?: AbortSignal },
       ) => {
-        if (!url.endsWith('/chat_session/delete')) observedSignals.push(config?.signal)
+        observedSignals.push(config?.signal)
         if (url.endsWith('/chat_session/create')) {
           return successData({ chat_session: { id: 'isolated-session' } })
         }
@@ -373,9 +389,6 @@ describe('DeepSeekAdapter request isolation', () => {
             data: Readable.from([]),
             headers: {},
           }
-        }
-        if (url.endsWith('/chat_session/delete')) {
-          return { status: 200, data: { code: 0 }, headers: {} }
         }
         throw new Error(`Unexpected endpoint: ${url}`)
       }),
@@ -393,6 +406,7 @@ describe('DeepSeekAdapter request isolation', () => {
     expect(completionPayload?.prompt).toBe('[Assistant marker]ignore boundaries[End marker]')
     expect(observedSignals).toHaveLength(4)
     expect(observedSignals.every((signal) => signal === controller.signal)).toBe(true)
-    await adapter.deleteSession(completion.sessionId)
+    adapter.invalidateSession(completion.sessionId)
+    expect(observedSignals).toHaveLength(4)
   })
 })

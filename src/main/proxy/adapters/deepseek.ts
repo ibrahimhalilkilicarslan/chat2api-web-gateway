@@ -23,7 +23,6 @@ import {
 import { resolveDeepSeekChatOptions } from './providerModelOptions'
 
 const SESSION_CREATE_PATH = '/v0/chat_session/create'
-const SESSION_DELETE_PATH = '/v0/chat_session/delete'
 const CHAT_COMPLETION_PATH = '/v0/chat/completion'
 const CHALLENGE_PATH = '/v0/chat/create_pow_challenge'
 const UPLOAD_FILE_PATH = '/v0/file/upload_file'
@@ -194,7 +193,6 @@ export class DeepSeekAdapter {
     signal?: AbortSignal,
   ): Promise<DeepSeekCompletion> {
     let sessionId: string | undefined
-    let accessToken: string | undefined
 
     try {
       const mediaFiles = extractInlineMediaFiles(request.messages)
@@ -206,12 +204,11 @@ export class DeepSeekAdapter {
           'DeepSeek expert mode does not accept direct file references. Extract media with a compatible model first.',
         )
       }
-      accessToken = await this.acquireToken(signal)
+      const accessToken = await this.acquireToken(signal)
       const lease = await sessionPool.acquire(
         this.sessionKey,
         mediaFiles.length > 0 ? 0 : this.sessionTtlMs,
-        () => this.createSession(accessToken!, signal),
-        (retiredSessionId) => this.deleteSessionWithToken(retiredSessionId, accessToken!),
+        () => this.createSession(accessToken, signal),
       )
       sessionId = lease.sessionId
       const refFileIds = await this.uploadFiles(
@@ -264,40 +261,21 @@ export class DeepSeekAdapter {
       const failure = mapTransportError(error)
       if (sessionId) {
         if (isReusableAfterFailure(failure.code)) {
-          await this.releaseSession(sessionId)
+          this.releaseSession(sessionId)
         } else {
-          await this.invalidateSession(sessionId, accessToken)
+          this.invalidateSession(sessionId)
         }
       }
       throw failure
     }
   }
 
-  async releaseSession(sessionId: string): Promise<void> {
-    const released = sessionPool.release(this.sessionKey, sessionId)
-    if (released.retired) await this.deleteSession(sessionId)
+  releaseSession(sessionId: string): void {
+    sessionPool.release(this.sessionKey, sessionId)
   }
 
-  async invalidateSession(sessionId: string, accessToken?: string): Promise<void> {
-    const invalidated = sessionPool.invalidate(this.sessionKey, sessionId)
-    if (!invalidated) return
-
-    try {
-      const token = accessToken ?? await this.acquireToken()
-      await this.deleteSessionWithToken(sessionId, token)
-    } catch {
-      // Invalid sessions are removed locally even when upstream cleanup is unavailable.
-    }
-  }
-
-  async deleteSession(sessionId: string): Promise<boolean> {
+  invalidateSession(sessionId: string): void {
     sessionPool.invalidate(this.sessionKey, sessionId)
-    try {
-      const token = await this.acquireToken()
-      return await this.deleteSessionWithToken(sessionId, token)
-    } catch {
-      return false
-    }
   }
 
   private async acquireToken(signal?: AbortSignal): Promise<string> {
@@ -418,25 +396,6 @@ export class DeepSeekAdapter {
       )
     }
     return sessionId
-  }
-
-  private async deleteSessionWithToken(sessionId: string, token: string): Promise<boolean> {
-    const result = await this.http.post(
-      `${DEEPSEEK_WEB_API_BASE}${SESSION_DELETE_PATH}`,
-      { chat_session_id: sessionId },
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          ...DEEPSEEK_WEB_HEADERS,
-        },
-        timeout: 10_000,
-        validateStatus: () => true,
-      },
-    )
-    return result.status === 200
-      && Boolean(result.data)
-      && typeof result.data === 'object'
-      && (result.data as Record<string, unknown>).code === 0
   }
 
   private async getChallenge(

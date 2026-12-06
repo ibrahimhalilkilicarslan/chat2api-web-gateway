@@ -37,14 +37,10 @@ export class DeepSeekSessionPool {
     key: string,
     ttlMs: number,
     create: () => Promise<string>,
-    retire: (sessionId: string) => Promise<unknown>,
   ): Promise<DeepSeekSessionLease> {
     return this.serialize(key, async () => {
       const currentTime = this.now()
       const existing = this.sessions.get(key) ?? []
-      const expired = existing.filter(
-        (entry) => !entry.inUse && entry.expiresAt <= currentTime,
-      )
       const available = existing.filter(
         (entry) => entry.inUse || entry.expiresAt > currentTime,
       )
@@ -52,10 +48,7 @@ export class DeepSeekSessionPool {
       if (available.length > 0) this.sessions.set(key, available)
       else this.sessions.delete(key)
 
-      for (const entry of expired) {
-        this.retired += 1
-        await retire(entry.sessionId).catch(() => undefined)
-      }
+      this.retired += existing.length - available.length
 
       const reusable = available.find((entry) => !entry.inUse)
       if (reusable) {
