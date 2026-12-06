@@ -74,24 +74,33 @@ Build the candidate from a Git commit with `scripts/ops/build-release-image.sh H
 with the full revision. Use the resulting SHA tag and OCI digest for the smoke
 test. Store the platform-specific image descriptor on the same Docker host.
 
-For an approved Coolify deployment, configure its single gateway service to
-use the tested literal SHA tag, `pull_policy: never` and an image-only Compose
-definition. The versioned `compose.release.yaml` override removes the build
-section from the base definition. Preserve the production routing labels,
-external networks, existing data volume and environment source when preparing
-the Coolify definition. Validate it privately with `docker compose config -q`.
-The release command checks the resource's configured image before deploying.
+After testing the image on the deployment host, record its full source SHA
+in the image tag and `SOURCE_COMMIT` in `compose.production.yaml`. Record
+the Docker image ID and OCI digest under `x-chat2api-release`. Publish this
+manifest on `main`. Its Git commit identifies the deployment definition. The
+image label identifies the earlier commit containing the application code.
+The host retains that image for deployment and recovery.
+
+In the existing Coolify Git application, select `/compose.production.yaml`
+and pin the Git commit to the published manifest revision. Keep the existing
+resource, volume, routing and environment. The production manifest runs the
+local image with `pull_policy: never`. Local development uses `compose.yaml`.
 
 Run `scripts/ops/release-coolify.sh` with the existing private Coolify client
-environment and Compose project. The command gates on the published main
-commit, local checks and container smoke. Each attempt creates a private
+environment and Compose project. Load credentials with a dotenv parser.
+The command checks the published manifest, source ancestry, OCI identity,
+local checks and container smoke before requesting a Coolify deployment. Each attempt creates a private
 directory under `~/.local/share/chat2api-web-gateway/operations/releases/`.
 It records the candidate, retains the previous image under a rollback tag,
 and copies the actual Compose inputs. Environment values live under
 `~/.config/chat2api-web-gateway/releases/`. Capturing each service requires
 its Compose file and its original working directory's `.env` to reproduce
-the container's effective configuration hash. Raw resolved Compose output
-belongs in neither Git nor a delivery package.
+the container's effective configuration hash. When Coolify removes its
+temporary checkout, the capture uses the application's generated Compose,
+the last protected environment and the running container's release metadata.
+For a separately rotated configuration set `CHAT2API_CAPTURE_ENV` to the
+current owner-only environment file. A capture passes only when replay
+matches the running service's configuration hash.
 
 A deployment earns `accepted.json` only after the healthy container matches
 the candidate revision, image ID and OCI digest, its Compose input reproduces

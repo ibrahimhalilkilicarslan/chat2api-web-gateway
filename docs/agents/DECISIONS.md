@@ -28,3 +28,12 @@ path. The current controls validate type, magic bytes and size. Account
 import accepts a structured encrypted JSON bundle. The existing inline flow
 is eligible for a separately planned scanner migration under the shared
 ClamAV contract. Introducing a new upload path requires that contract.
+
+## GW-04 · 2026-12-06 · Gateway publication and conversation retention
+
+The operator authorized publishing the reviewed Gateway source and deployment
+definition to public `main`, deploying this release through Coolify, and
+issuing a models-only monitoring key. The Connector keeps its existing
+release and local checkpoint. The Gateway preserves provider conversations
+when a request completes, a lease expires or a credential changes. Provider
+account restrictions continue to apply.

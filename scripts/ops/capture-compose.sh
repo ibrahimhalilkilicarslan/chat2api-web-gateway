@@ -2,7 +2,8 @@
 # Capture the single-service Coolify Compose layout used by this gateway.
 set -euo pipefail
 umask 077
-[[ $# == 3 ]] || { echo 'usage: capture-compose.sh CONTAINER NEW_DIRECTORY NEW_SECRET_ENV_PATH' >&2; exit 2; }
+export -n COOLIFY_TOKEN
+[[ $# == 3 || $# == 4 ]] || { echo 'usage: capture-compose.sh CONTAINER NEW_DIRECTORY NEW_SECRET_ENV_PATH [REFERENCE_ENV]' >&2; exit 2; }
 container=$1
 destination=$2
 secret_env=$3
@@ -15,16 +16,24 @@ project=$(label project)
 working=$(label project.working_dir)
 source_file=$(label project.config_files)
 actual_hash=$(label config-hash)
-[[ "$source_file" == /* && "$source_file" != *,* && -f "$source_file" ]]
-[[ -f "$working/.env" && "$actual_hash" =~ ^[0-9a-f]{64}$ ]]
+[[ "$source_file" == /* && "$source_file" != *,* && "$actual_hash" =~ ^[0-9a-f]{64}$ ]]
 install -d -m 0700 "$(dirname -- "$secret_env")"
 mkdir -m 0700 -- "$destination"
-install -m 0400 -- "$source_file" "$destination/compose.yaml"
-# Reserve the external secret filename without replacing any prior release.
-( set -C; cat -- "$working/.env" > "$secret_env" )
-ln -s -- "$secret_env" "$destination/.env"
-replayed=$(docker compose --env-file "$secret_env" -p "$project" -f "$destination/compose.yaml" config --hash gateway)
+staging=$(mktemp -- "$(dirname -- "$secret_env")/.capture.XXXXXXXX")
+trap 'rm -f -- "$staging"' EXIT
+if [[ -r "$source_file" && -r "$working/.env" ]]; then
+  install -m 0400 -- "$source_file" "$destination/compose.yaml"
+  cat -- "$working/.env" > "$staging"
+else
+  [[ -n ${4:-} && -r $4 ]] || { echo 'Expected private reference environment for managed Compose' >&2; exit 1; }
+  [[ $(docker inspect --format '{{index .Config.Labels "coolify.applicationUuid"}}' "$container") == "$project" ]]
+  COOLIFY_TOKEN="${COOLIFY_TOKEN:?Coolify access required for managed inputs}" node "$(dirname -- "$0")/capture-managed-inputs.mjs" "$container" "$project" "$4" "$destination/compose.yaml" "$staging"
+fi
+ln -s -- "$staging" "$destination/.env"
+replayed=$(docker compose --env-file "$staging" -p "$project" -f "$destination/compose.yaml" config --hash gateway)
 [[ "$replayed" == "gateway $actual_hash" ]] || { echo 'Stored Compose inputs do not reproduce the running service hash' >&2; exit 1; }
+ln -- "$staging" "$secret_env"
+ln -sfn -- "$secret_env" "$destination/.env"
 image_id=$(docker inspect --format '{{.Image}}' "$container")
 digest=$(docker image inspect --format '{{index .Descriptor "digest"}}' "$image_id")
 revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image_id")
