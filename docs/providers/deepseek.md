@@ -32,16 +32,16 @@ operation is currently used, so DeepSeek account retention rules apply.
 
 ## Session lifecycle and isolation
 
-The gateway leases an upstream DeepSeek conversation for one request at a time.
-After a successful response, an idle lease can be reused for up to
-`CHAT2API_DEEPSEEK_SESSION_TTL_MS` (five minutes by default). The same upstream
-conversation is never used by concurrent requests. Every completion is sent
-with a null parent and context is supplied by the caller's current `messages`
-array. The gateway drops expired or invalid leases from memory. Conversations stay in
-the DeepSeek account after completion, cancellation, failure, and token replacement.
+The production manifest sets `CHAT2API_DEEPSEEK_SESSION_TTL_MS=0`. Each
+completion opens a fresh DeepSeek conversation, including consecutive requests
+on the same account. The caller supplies conversation history in the current
+`messages` array. The gateway sends each completion with a null parent and
+discards its local conversation reference when the request ends. Conversations
+stay in the DeepSeek account after completion, cancellation, failure, and
+token replacement.
 
-Set `CHAT2API_DEEPSEEK_SESSION_TTL_MS=0` when strict fresh-conversation isolation
-is more important than minimizing upstream session churn. Because the DeepSeek
+The development configuration defaults to five minutes of idle lease reuse.
+Concurrent requests always receive separate conversations. Because the DeepSeek
 web protocol is undocumented, a controlled isolation smoke test is required
 before enabling lease reuse in a multi-client deployment.
 

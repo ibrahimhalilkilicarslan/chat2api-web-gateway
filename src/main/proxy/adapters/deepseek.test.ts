@@ -53,7 +53,10 @@ describe('DeepSeekAdapter request isolation', () => {
     DeepSeekAdapter.clearSessionPool()
   })
 
-  it('isolates concurrent requests in separate upstream sessions', async () => {
+  it.each([
+    { ttl: 300_000, idleAfterRelease: 1 },
+    { ttl: 0, idleAfterRelease: 0 },
+  ])('isolates concurrent requests in separate upstream sessions with TTL $ttl', async ({ ttl, idleAfterRelease }) => {
     let sequence = 0
     const createdSessions: string[] = []
     const deletedSessions: string[] = []
@@ -88,7 +91,7 @@ describe('DeepSeekAdapter request isolation', () => {
         throw new Error(`Unexpected endpoint: ${url}`)
       }),
     }
-    const adapter = new DeepSeekAdapter(provider, account(), { http, requestTimeoutMs: 5000 })
+    const adapter = new DeepSeekAdapter(provider, account(), { http, requestTimeoutMs: 5000, sessionTtlMs: ttl })
 
     const [first, second] = await Promise.all([
       adapter.chatCompletion({
@@ -107,7 +110,7 @@ describe('DeepSeekAdapter request isolation', () => {
 
     adapter.releaseSession(first.sessionId)
     adapter.invalidateSession(second.sessionId)
-    expect(DeepSeekAdapter.sessionPoolState()).toMatchObject({ active: 0, idle: 1, invalidated: 1 })
+    expect(DeepSeekAdapter.sessionPoolState()).toMatchObject({ active: 0, idle: idleAfterRelease, invalidated: 1 })
     expect(deletedSessions).toEqual([])
   })
 

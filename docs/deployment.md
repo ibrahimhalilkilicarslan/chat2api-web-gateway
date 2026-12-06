@@ -29,7 +29,7 @@ Operational limits include:
 - `CHAT2API_ACCOUNT_USAGE_WINDOW_MS` (default `900000`; account limits recover gradually)
 - `CHAT2API_BACKGROUND_USAGE_RESERVE` (usage slots kept for foreground requests)
 - `CHAT2API_QUEUE_MAX_DEPTH` and `CHAT2API_QUEUE_TIMEOUT_MS`
-- `CHAT2API_DEEPSEEK_SESSION_TTL_MS` (`0` disables session reuse)
+- `CHAT2API_DEEPSEEK_SESSION_TTL_MS` (the production manifest pins this to `0`)
 - global concurrency, RPM, and daily quota variables
 
 Store all real values only in Coolify secret configuration. Unrestricted
@@ -53,6 +53,10 @@ the existing gateway. The service and persistent volume kept their identities.
 Keep the exact placement IDs and rollback command in the restricted host
 record. A successful readiness response measures the gateway and SQLite.
 Account availability and JSON/SSE inference require separate acceptance.
+
+Each DeepSeek completion opens a fresh provider conversation in production.
+Clients continuing a conversation send the relevant history in the OpenAI
+`messages` array. The gateway preserves the conversations in the DeepSeek account.
 
 After deployment, create/update the DeepSeek web account through the HTTPS admin
 console, run its credential-only health check, then perform one explicit
