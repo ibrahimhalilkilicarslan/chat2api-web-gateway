@@ -102,7 +102,25 @@ describe('provider account health', () => {
       healthy: false,
       status: 'authentication_error',
       code: 'provider_authentication_failed',
+      authFailureReason: 'provider_40003',
     })
+  })
+
+  it.each([401, 403])('records HTTP %i without including the upstream body', async (status) => {
+    const health = await checkProviderAccount(
+      provider('deepseek'),
+      account('deepseek', { token: 'private-test-session' }),
+      async () => ({ status, data: 'private-test-body' }),
+    )
+    expect(health).toMatchObject({ status: 'authentication_error', authFailureReason: `http_${status}` })
+    expect(JSON.stringify(health)).not.toContain('private-test')
+  })
+
+  it('distinguishes a missing credential from an observed upstream rejection', async () => {
+    const httpGet = vi.fn()
+    const health = await checkProviderAccount(provider('deepseek'), account('deepseek', {}), httpGet)
+    expect(httpGet).not.toHaveBeenCalled()
+    expect(health.authFailureReason).toBe('missing_credential')
   })
 
   it('reports a provider protocol change separately from invalid credentials', async () => {

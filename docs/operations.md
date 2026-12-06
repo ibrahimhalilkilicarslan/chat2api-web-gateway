@@ -206,11 +206,23 @@ and backup age. Do not send prompts, responses, or credentials to alerting tools
 - Admin token: replace secret and restart; existing signed sessions remain valid
   until session-secret rotation or expiry.
 - Session secret: replace and restart to invalidate all admin sessions.
-- Provider token: update through the admin console.
+- Renew an invalid DeepSeek session through the admin console. Saving the
+  provider-validated replacement clears the stored authentication error and
+  makes the account eligible for traffic immediately. An operator pause, a
+  provider suspension, and usage limits still apply. On a release predating
+  this change, select **Bağlantıyı test et** after saving to restore eligibility.
 - Master key: no online rotation exists. Do not change it casually.
 
 Startup validates every encrypted credential with the configured master key. A
 wrong key keeps readiness down instead of silently serving a broken gateway.
+
+The `account_unhealthy` log event and failed manual account checks record
+`authFailureReason` when the health checker can classify a session failure.
+`http_401` and `http_403` identify the observed HTTP response. `provider_40003`
+identifies an authentication rejection inside an HTTP 200 response.
+`missing_credential` identifies an empty local session and `unspecified`
+identifies an error without a response status. These codes carry no response
+body or session value.
 
 ## Incident response
 

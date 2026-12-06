@@ -13,6 +13,7 @@ import {
   type EffectiveModel,
   type PersistentStatistics,
   type Provider,
+  authFailureReasons,
   BUILTIN_PROVIDERS,
   DEFAULT_CONFIG,
   DEFAULT_STATISTICS,
@@ -306,6 +307,11 @@ export class StoreManager {
       .get(id) as AccountRow | undefined
     if (row?.provider_id !== 'deepseek') return undefined
     return row ? this.accountFromRow(row, includeCredentials) : undefined
+  }
+
+  getAccountForSession(account: Account): Account | undefined {
+    const current = this.getAccountById(account.id, true)
+    return current?.credentials.token === account.credentials.token ? current : undefined
   }
 
   getAccountsByProviderId(providerId: string, includeCredentials = false): Account[] {
@@ -1158,6 +1164,10 @@ export class StoreManager {
   ): Record<string, string | number | boolean> {
     const allowed: Record<string, string | number | boolean> = {}
     for (const [key, value] of Object.entries(metadata)) {
+      if (key === 'authFailureReason') {
+        if (authFailureReasons.some((reason) => reason === value)) allowed[key] = value
+        continue
+      }
       if (!/^(requestId|providerId|accountId|apiKeyId|enabled|count|status|model|healthCode)$/.test(key)) continue
       allowed[key] = typeof value === 'string' ? redactText(value).slice(0, 200) : value
     }

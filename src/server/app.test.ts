@@ -1,9 +1,11 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { FastifyInstance } from 'fastify'
 import type { RuntimeConfig } from '../core/config.js'
+import { requestForwarder } from '../main/proxy/forwarder.js'
 import { storeManager } from '../main/store/store.js'
 import { buildApp } from './app.js'
 import type { AccountHealthChecker } from './providers/account-health.js'
+import { accountHealthRegistry } from './providers/account-health-registry.js'
 
 const origin = 'http://gateway.test'
 const bootstrapApiKey = 'bootstrap-api-key-that-is-at-least-thirty-two-characters'
@@ -14,6 +16,7 @@ const accountHealthChecker: AccountHealthChecker = async (_provider, account) =>
         healthy: false,
         status: 'authentication_error',
         code: 'provider_authentication_failed',
+        authFailureReason: 'http_401',
         message: 'Provider credential is invalid or expired.',
         checkedAt: Date.now(),
         latencyMs: 4,
@@ -870,6 +873,67 @@ describe('gateway HTTP security contract', () => {
     expect(JSON.stringify(rejected.json())).not.toContain('invalid-token-that-must-remain-private')
     expect(JSON.stringify(storeManager.listAuditLogs(20))).not.toContain('invalid-token-that-must-remain-private')
   })
+})
+
+it('restores chat routing immediately after a rejected session is replaced', async () => {
+  const app = await buildApp(config, { accountHealthChecker })
+  const forward = vi.spyOn(requestForwarder, 'forwardChatCompletion').mockResolvedValue({
+    success: true, status: 200, body: { choices: [{ message: { content: 'ok' } }] },
+  })
+  try {
+    const login = await app.inject({ method: 'POST', url: '/admin/api/login', headers: { origin }, payload: { token: adminToken } })
+    const headers = { origin, cookie: cookieHeader(login.headers['set-cookie']), 'x-csrf-token': login.json().csrfToken }
+    const id = storeManager.generateId()
+    storeManager.addAccount({
+      id, providerId: 'deepseek', name: 'Session recovery', status: 'active',
+      credentials: { token: 'invalid-old-session' }, createdAt: 1, updatedAt: 1,
+    })
+    const url = `/admin/api/accounts/${id}`
+    const patch = (payload: Record<string, unknown>) => app.inject({ method: 'PATCH', url, headers, payload })
+    const chat = () => app.inject({
+      method: 'POST', url: '/v1/chat/completions', headers: { authorization: `Bearer ${bootstrapApiKey}` },
+      payload: { model: 'deepseek-v4-flash', messages: [{ role: 'user', content: 'local test' }] },
+    })
+    const failed = await app.inject({ method: 'POST', url: `${url}/test`, headers })
+    expect(failed.json().account.status).toBe('error')
+    expect(storeManager.listAuditLogs(10)).toEqual(expect.arrayContaining([expect.objectContaining({
+      action: 'account.health_check', metadata: expect.objectContaining({ authFailureReason: 'http_401' }),
+    })]))
+    expect((await patch({ name: 'Still requires a session' })).json().status).toBe('error')
+    expect((await patch({ credentials: { token: 'invalid-replacement' } })).statusCode).toBe(422)
+    expect(storeManager.getAccountById(id, true)?.credentials.token).toBe('invalid-old-session')
+    expect((await chat()).json().error.code).toBe('no_available_account')
+    expect(forward).not.toHaveBeenCalled()
+
+    const saved = await patch({ credentials: { token: 'verified-replacement' } })
+    expect(saved.statusCode).toBe(200)
+    expect(saved.json()).toMatchObject({ status: 'active', health: { healthy: true } })
+    expect(saved.json()).not.toHaveProperty('errorMessage')
+    expect(storeManager.listAuditLogs(10)).toEqual(expect.arrayContaining([expect.objectContaining({
+      action: 'account.update', metadata: expect.objectContaining({ status: 'active', healthCode: 'provider_healthy' }),
+    })]))
+    expect((await chat()).statusCode).toBe(200)
+    expect(forward).toHaveBeenCalledTimes(1)
+
+    await patch({ status: 'inactive' })
+    expect((await patch({ credentials: { token: 'another-verified-session' } })).json().status).toBe('inactive')
+
+    const suspension = {
+      healthy: false, status: 'suspended' as const, code: 'provider_account_suspended',
+      message: 'The DeepSeek account is temporarily suspended by the provider.',
+      checkedAt: Date.now(), latencyMs: 1, retryAt: Date.now() + 60_000,
+    }
+    storeManager.updateAccount(id, { status: 'error', errorMessage: suspension.message })
+    accountHealthRegistry.record(id, suspension)
+    const held = await patch({ credentials: { token: 'verified-while-suspended' } })
+    expect(held.json()).toMatchObject({ status: 'error', health: { status: 'suspended', retryAt: suspension.retryAt } })
+    expect((await patch({ credentials: { token: 'verified-while-suspended' }, status: 'active' })).statusCode).toBe(409)
+    expect((await chat()).statusCode).toBe(503)
+    expect(forward).toHaveBeenCalledTimes(1)
+  } finally {
+    forward.mockRestore()
+    await app.close()
+  }
 })
 
 it('resolves the client IP at the configured proxy hop', async () => {

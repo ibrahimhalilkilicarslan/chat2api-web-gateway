@@ -5,7 +5,7 @@ import {
   DEEPSEEK_WEB_HEADERS,
   inspectDeepSeekCurrentUser,
 } from '../../main/providers/deepseek-web.js'
-import type { Account, Provider } from '../../main/store/types.js'
+import type { Account, AuthFailureReason, Provider } from '../../main/store/types.js'
 
 export type AccountHealthStatus =
   | 'healthy'
@@ -24,6 +24,17 @@ export interface AccountHealthResult {
   latencyMs: number
   retryAt?: number
   identityFingerprint?: string
+  authFailureReason?: AuthFailureReason
+}
+
+const invalidCredentialMessage = 'Provider credential is invalid or expired.'
+export const routingAuthenticationMessage = 'Provider authentication requires attention.'
+
+export function hasSessionAuthenticationError(account: Account): boolean {
+  // Existing SQLite rows store these messages, including across gateway restarts.
+  if (account.status === 'expired') return true
+  if (account.status !== 'error') return false
+  return account.errorMessage === invalidCredentialMessage || account.errorMessage === routingAuthenticationMessage
 }
 
 type HealthHttpGet = (
@@ -55,15 +66,22 @@ function result(
   }
 }
 
+function authenticationFailure(
+  startedAt: number,
+  authFailureReason: AuthFailureReason,
+): AccountHealthResult {
+  return result(startedAt, {
+    healthy: false,
+    status: 'authentication_error',
+    code: 'provider_authentication_failed',
+    message: invalidCredentialMessage,
+    authFailureReason,
+  })
+}
+
 function fromStatus(startedAt: number, status: number): AccountHealthResult {
-  if (status === 401 || status === 403) {
-    return result(startedAt, {
-      healthy: false,
-      status: 'authentication_error',
-      code: 'provider_authentication_failed',
-      message: 'Provider credential is invalid or expired.',
-    })
-  }
+  if (status === 401) return authenticationFailure(startedAt, 'http_401')
+  if (status === 403) return authenticationFailure(startedAt, 'http_403')
   if (status === 429) {
     return result(startedAt, {
       healthy: false,
@@ -91,7 +109,7 @@ export async function checkProviderAccount(
   try {
     if (provider.id === 'deepseek') {
       const token = account.credentials.token
-      if (!token) return fromStatus(startedAt, 401)
+      if (!token) return authenticationFailure(startedAt, 'missing_credential')
       const response = await httpGet(DEEPSEEK_CURRENT_USER_ENDPOINT, {
         headers: {
           Authorization: `Bearer ${token}`,
@@ -102,7 +120,7 @@ export async function checkProviderAccount(
       })
       if (response.status !== 200) return fromStatus(startedAt, response.status)
       const inspection = inspectDeepSeekCurrentUser(response.data)
-      if (inspection.kind === 'authentication_error') return fromStatus(startedAt, 401)
+      if (inspection.kind === 'authentication_error') return authenticationFailure(startedAt, 'provider_40003')
       if (inspection.kind === 'suspended') {
         const fingerprint = identityFingerprint(
           provider.id,
@@ -149,7 +167,7 @@ export async function checkProviderAccount(
     }
     const message = cause instanceof Error ? cause.message.toLowerCase() : ''
     if (message.includes('invalid or expired') || message.includes('http 401') || message.includes('http 403')) {
-      return fromStatus(startedAt, 401)
+      return authenticationFailure(startedAt, 'unspecified')
     }
     if (message.includes('http 429') || message.includes('rate limit')) {
       return fromStatus(startedAt, 429)

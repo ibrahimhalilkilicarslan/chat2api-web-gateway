@@ -183,12 +183,14 @@ export async function buildApp(
     onHealthy(accountId) {
       routing.markAccountHealthy(accountId)
     },
-    onUnhealthy(accountId, status, message) {
+    onUnhealthy(accountId, status, message, authFailureReason) {
       // A DeepSeek web token is static and does not auto-refresh, so this is the
       // operator's cue to paste a fresh token via the admin console.
       app.log.error(
-        { event: 'account_unhealthy', accountId, providerStatus: status, detail: message },
-        'DeepSeek account unhealthy — the web token likely expired or was suspended; refresh it in the admin console',
+        {
+          event: 'account_unhealthy', accountId, providerStatus: status, detail: message, authFailureReason,
+        },
+        'DeepSeek account health check failed',
       )
       void dispatchAlert(
         config.alertWebhookUrl,

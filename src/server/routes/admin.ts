@@ -18,6 +18,7 @@ import {
 import { deriveOperationalReadiness } from '../operations/readiness.js'
 import {
   checkProviderAccount,
+  hasSessionAuthenticationError,
   type AccountHealthChecker,
   type AccountHealthResult,
 } from '../providers/account-health.js'
@@ -176,6 +177,12 @@ function publicHealth(health: AccountHealthResult) {
     latencyMs: health.latencyMs,
     retryAt: health.retryAt,
   }
+}
+
+function changedSession(reply: FastifyReply) {
+  return reply.code(409).send({
+    error: { code: 'account_changed', message: 'The account changed during validation. Reload it and try again.' },
+  })
 }
 
 function validateCredentialFields(
@@ -751,14 +758,18 @@ export async function registerAdminRoutes(
     const provider = storeManager.getProviderById(account.providerId)
     if (!provider) return reply.code(404).send({ error: { code: 'not_found', message: 'Provider not found.' } })
 
+    const previousHealth = accountHealthRegistry.get(account.id)
     const health = await accountHealthChecker(provider, account)
+    const checkedAccount = storeManager.getAccountForSession(account)
+    if (!checkedAccount || accountHealthRegistry.get(account.id) !== previousHealth) return changedSession(reply)
+    let status = checkedAccount.status
+    if (status !== 'inactive') {
+      if (health.healthy) status = 'active'
+      else if (health.status === 'authentication_error' || health.status === 'suspended') status = 'error'
+    }
     accountHealthRegistry.record(account.id, health)
     storeManager.updateAccount(account.id, {
-      status: health.healthy
-        ? account.status === 'inactive' ? 'inactive' : 'active'
-        : health.status === 'authentication_error' || health.status === 'suspended'
-          ? 'error'
-          : account.status,
+      status,
       errorMessage: health.healthy ? undefined : health.message,
     })
     if (health.healthy) routing.markAccountHealthy(account.id)
@@ -771,6 +782,7 @@ export async function registerAdminRoutes(
       metadata: {
         providerId: provider.id,
         healthCode: health.code,
+        ...(health.authFailureReason && { authFailureReason: health.authFailureReason }),
       },
     })
     const current = storeManager.getAccountById(account.id) ?? account
@@ -884,9 +896,10 @@ export async function registerAdminRoutes(
     if (!id.success || !body.success) {
       return reply.code(400).send({ error: { code: 'invalid_request', message: 'Invalid account update.' } })
     }
-    const current = storeManager.getAccountById(id.data)
+    const current = storeManager.getAccountById(id.data, Boolean(body.data.credentials))
     if (!current) return reply.code(404).send({ error: { code: 'not_found', message: 'Account not found.' } })
     let validatedHealth: AccountHealthResult | undefined
+    let recoverSession = false
     let credentials = body.data.credentials
     if (body.data.credentials) {
       for (const value of Object.values(body.data.credentials)) registerSecret(value)
@@ -897,19 +910,18 @@ export async function registerAdminRoutes(
       }
       for (const value of Object.values(credentials)) registerSecret(value)
       const provider = storeManager.getProviderById(current.providerId)
-      const currentWithCredentials = storeManager.getAccountById(id.data, true)
-      if (!provider || !currentWithCredentials) {
+      if (!provider) {
         return reply.code(404).send({ error: { code: 'not_found', message: 'Provider account not found.' } })
       }
       const candidate = {
-        ...currentWithCredentials,
+        ...current,
         credentials: {
-          ...currentWithCredentials.credentials,
+          ...current.credentials,
           ...credentials,
         },
       }
-      validatedHealth = await accountHealthChecker(provider, candidate)
-      if (!validatedHealth.healthy) {
+      const health = await accountHealthChecker(provider, candidate)
+      if (!health.healthy) {
         storeManager.addAuditLog({
           actor: 'admin',
           action: 'account.update',
@@ -918,19 +930,20 @@ export async function registerAdminRoutes(
           outcome: 'failure',
           metadata: {
             providerId: current.providerId,
-            healthCode: validatedHealth.code,
+            healthCode: health.code,
+            ...(health.authFailureReason && { authFailureReason: health.authFailureReason }),
           },
         })
         return reply.code(422).send({
           error: {
             code: 'credential_validation_failed',
-            message: validatedHealth.message,
+            message: health.message,
           },
         })
       }
       const duplicateAccount = await findDuplicateProviderAccount(
         provider,
-        validatedHealth,
+        health,
         id.data,
       )
       if (duplicateAccount) {
@@ -941,9 +954,23 @@ export async function registerAdminRoutes(
           },
         })
       }
+      const latest = storeManager.getAccountForSession(current)
+      if (!latest) return changedSession(reply)
+      const previousHealth = accountHealthRegistry.get(latest.id)
+      if (previousHealth?.status === 'suspended' && (previousHealth.retryAt ?? Infinity) > Date.now()) {
+        if (body.data.status === 'active') {
+          return reply.code(409).send({
+            error: { code: 'provider_account_suspended', message: 'The provider suspension is still in effect.' },
+          })
+        }
+      } else {
+        validatedHealth = health
+        recoverSession = hasSessionAuthenticationError(latest) && body.data.status !== 'inactive'
+      }
     }
     const updates: Partial<Account> = {
       ...(body.data.name === undefined ? {} : { name: body.data.name }),
+      ...(recoverSession && { status: 'active', errorMessage: undefined }),
       ...(body.data.status === undefined ? {} : { status: body.data.status }),
       ...(body.data.credentials === undefined ? {} : { credentials }),
       ...(body.data.email === undefined ? {} : { email: body.data.email || undefined }),
@@ -952,16 +979,21 @@ export async function registerAdminRoutes(
         : { dailyLimit: body.data.dailyLimit ?? undefined }),
     }
     const updated = storeManager.updateAccount(id.data, updates)
+    if (!updated) return reply.code(404).send({ error: { code: 'not_found', message: 'Account not found.' } })
     if (validatedHealth) accountHealthRegistry.record(id.data, validatedHealth)
+    if (recoverSession) routing.clearAuthenticationFailure(id.data)
     storeManager.addAuditLog({
       actor: 'admin',
       action: 'account.update',
       targetType: 'account',
       targetId: id.data,
       outcome: 'success',
-      metadata: { providerId: current.providerId },
+      metadata: {
+        providerId: current.providerId,
+        ...(recoverSession && { status: 'active', healthCode: 'provider_healthy' }),
+      },
     })
-    return reply.send(updated ? safeAccount(updated, config.accountUsageWindowMs) : null)
+    return reply.send(safeAccount(updated, config.accountUsageWindowMs))
   })
 
   app.delete('/admin/api/accounts/:id', { preHandler: adminAuth.requireMutation }, async (request, reply) => {

@@ -9,6 +9,7 @@ import type {
   ProxyContext,
 } from '../../main/proxy/types.js'
 import { storeManager } from '../../main/store/store.js'
+import { routingAuthenticationMessage } from '../providers/account-health.js'
 import { ConcurrencyGate } from './concurrency.js'
 import { enforceIdleTimeout, primeStream, type PrimedStream } from './streaming.js'
 
@@ -220,13 +221,15 @@ export class ProviderRoutingEngine {
           released = true
           releaseAccount()
           if (success) {
-            this.recordSuccess(selection.account.id)
+            const current = this.store.getAccountById(selection.account.id, true)
+            if (!current) return
+            if (current.status === 'active' && current.credentials.token === selection.account.credentials.token) {
+              this.recordSuccess(selection.account.id)
+            }
             this.store.updateAccount(selection.account.id, {
               lastUsed: Date.now(),
-              requestCount: (selection.account.requestCount ?? 0) + 1,
-              todayUsed: (selection.account.todayUsed ?? 0) + 1,
-              status: 'active',
-              errorMessage: undefined,
+              requestCount: (current.requestCount ?? 0) + 1,
+              todayUsed: (current.todayUsed ?? 0) + 1,
             })
           } else if (failure?.code !== 'provider_expert_busy') {
             const failureStatus = failure?.status ?? 502
@@ -290,6 +293,12 @@ export class ProviderRoutingEngine {
 
   markAccountHealthy(accountId: string): void {
     this.recordSuccess(accountId)
+  }
+
+  clearAuthenticationFailure(accountId: string): void {
+    if (this.circuits.get(accountId)?.code === 'provider_authentication_failed') {
+      this.circuits.delete(accountId)
+    }
   }
 
   private getCandidates(request: ChatCompletionRequest): AccountSelection[] {
@@ -587,6 +596,12 @@ export class ProviderRoutingEngine {
     selection: AccountSelection,
     failure: AccountFailureOutcome,
   ): CircuitState {
+    if (failure.code === 'provider_authentication_failed') {
+      const current = this.store.getAccountForSession(selection.account)
+      if (!current || current.status === 'inactive') {
+        return this.circuits.get(selection.account.id) ?? { failures: 0, openedUntil: 0 }
+      }
+    }
     const circuit = this.recordFailure(
       selection.account.id,
       failure.status,
@@ -611,7 +626,7 @@ export class ProviderRoutingEngine {
     } else if (failure.code === 'provider_authentication_failed') {
       this.store.updateAccount(selection.account.id, {
         status: 'error',
-        errorMessage: 'Provider authentication requires attention.',
+        errorMessage: routingAuthenticationMessage,
       })
     }
     return circuit

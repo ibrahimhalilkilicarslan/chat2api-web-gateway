@@ -1,4 +1,5 @@
 import { storeManager } from '../../main/store/store.js'
+import type { AuthFailureReason } from '../../main/store/types.js'
 import {
   checkProviderAccount,
   type AccountHealthChecker,
@@ -11,6 +12,7 @@ import {
 interface AccountHealthStore {
   getProviderById: typeof storeManager.getProviderById
   getAccountsByProviderId: typeof storeManager.getAccountsByProviderId
+  getAccountForSession: typeof storeManager.getAccountForSession
   updateAccount: typeof storeManager.updateAccount
 }
 
@@ -24,7 +26,7 @@ export interface AccountHealthMonitorOptions {
   store?: AccountHealthStore
   onError?: (error: Error) => void
   onHealthy?: (accountId: string) => void
-  onUnhealthy?: (accountId: string, status: AccountUnhealthyStatus, message?: string) => void
+  onUnhealthy?: (accountId: string, status: AccountUnhealthyStatus, message: string, reason?: AuthFailureReason) => void
   onRecovered?: (accountId: string) => void
 }
 
@@ -35,7 +37,7 @@ interface AccountHealthRunOptions {
   accountIds?: readonly string[]
   respectRetryAt?: boolean
   onHealthy?: (accountId: string) => void
-  onUnhealthy?: (accountId: string, status: AccountUnhealthyStatus, message?: string) => void
+  onUnhealthy?: AccountHealthMonitorOptions['onUnhealthy']
   onRecovered?: (accountId: string) => void
 }
 
@@ -68,11 +70,14 @@ export async function runAccountHealthChecks(
     })
 
   for (const account of accounts) {
+    const previousHealth = registry.get(account.id)
     const health = await checker(provider, account)
+    const current = store.getAccountForSession(account)
+    if (!current || current.status === 'inactive' || registry.get(account.id) !== previousHealth) continue
     registry.record(account.id, health)
 
     if (health.healthy) {
-      const wasError = account.status === 'error'
+      const wasError = current.status === 'error'
       store.updateAccount(account.id, {
         status: 'active',
         errorMessage: undefined,
@@ -85,14 +90,14 @@ export async function runAccountHealthChecks(
     }
 
     if (health.status === 'authentication_error' || health.status === 'suspended') {
-      const wasHealthy = account.status !== 'error'
+      const wasHealthy = current.status !== 'error'
       store.updateAccount(account.id, {
         status: 'error',
         errorMessage: health.message,
       })
       // Fire only on the healthy -> error transition so an operator is alerted
       // once when a token dies, not on every subsequent retry check.
-      if (wasHealthy) options.onUnhealthy?.(account.id, health.status, health.message)
+      if (wasHealthy) options.onUnhealthy?.(account.id, health.status, health.message, health.authFailureReason)
     }
   }
 

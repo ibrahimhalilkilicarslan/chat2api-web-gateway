@@ -8,6 +8,9 @@
  */
 export type AccountStatus = 'active' | 'inactive' | 'expired' | 'error'
 
+export const authFailureReasons = ['missing_credential', 'http_401', 'http_403', 'provider_40003', 'unspecified'] as const
+export type AuthFailureReason = typeof authFailureReasons[number]
+
 /**
  * Provider Type Enum
  */

@@ -56,6 +56,26 @@ describe('account health monitor', () => {
     expect(JSON.stringify(registry.list())).not.toContain('private-token')
   })
 
+  it.each(['replace', 'disable'])('discards a late health result after %s', async (change) => {
+    const registry = new AccountHealthRegistry()
+    const onUnhealthy = vi.fn()
+    await runAccountHealthChecks({
+      store, registry, onUnhealthy,
+      checker: async () => {
+        store.updateAccount(account.id, change === 'replace'
+          ? { credentials: { token: 'replacement-token' } }
+          : { status: 'inactive' })
+        return {
+          healthy: false, status: 'authentication_error', code: 'provider_authentication_failed',
+          message: 'Provider credential is invalid or expired.', checkedAt: Date.now(), latencyMs: 1,
+        }
+      },
+    })
+    expect(store.getAccountById(account.id)?.status).toBe(change === 'replace' ? 'active' : 'inactive')
+    expect(registry.get(account.id)).toBeUndefined()
+    expect(onUnhealthy).not.toHaveBeenCalled()
+  })
+
   it('does not permanently disable an account for temporary throttling', async () => {
     const registry = new AccountHealthRegistry()
     await runAccountHealthChecks({
@@ -213,6 +233,7 @@ describe('account health monitor', () => {
       healthy: false,
       status: 'authentication_error' as const,
       code: 'provider_authentication_failed',
+      authFailureReason: 'http_403' as const,
       message: 'Provider credential is invalid or expired.',
       checkedAt: Date.now(),
       latencyMs: 2,
@@ -224,6 +245,7 @@ describe('account health monitor', () => {
       account.id,
       'authentication_error',
       'Provider credential is invalid or expired.',
+      'http_403',
     )
 
     // A repeat check while the account is already errored must not re-alert.

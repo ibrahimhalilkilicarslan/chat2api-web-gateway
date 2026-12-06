@@ -108,6 +108,32 @@ describe('provider routing engine', () => {
     expect(engine.getState().accountConcurrency).toEqual([])
   })
 
+  it('keeps a replacement session active after a late rejection of the old session', async () => {
+    const account = addAccount('reconnected')
+    const engine = new ProviderRoutingEngine(runtimeConfig, {
+      async forwardChatCompletion() {
+        store.updateAccount(account.id, { credentials: { token: 'replacement-session' } })
+        return { success: false, status: 401, code: 'provider_authentication_failed' }
+      },
+    }, store)
+    expect(await engine.forward(request, context)).toMatchObject({ code: 'provider_authentication_failed' })
+    expect(store.getAccountById(account.id)?.status).toBe('active')
+  })
+
+  it('preserves an operator pause when an earlier request finishes successfully', async () => {
+    const account = addAccount('paused')
+    const engine = new ProviderRoutingEngine(runtimeConfig, {
+      async forwardChatCompletion() {
+        return { success: true, status: 200, body: { choices: [] } }
+      },
+    }, store)
+    const result = await engine.forward(request, context)
+    if ('code' in result) throw new Error('Expected the request to acquire the account')
+    store.updateAccount(account.id, { status: 'inactive' })
+    result.release(true)
+    expect(store.getAccountById(account.id)).toMatchObject({ status: 'inactive', requestCount: 1 })
+  })
+
   it('fails over once on an upstream 5xx response', async () => {
     addAccount('first')
     addAccount('second')
@@ -501,6 +527,7 @@ describe('provider routing engine', () => {
     expect(engine.getState().openCircuits[0]?.accountId).toBe(account.id)
     expect(engine.getState().openCircuits[0]?.code).toBe('provider_rate_limited')
 
+    engine.clearAuthenticationFailure(account.id)
     const retry = await engine.forward(request, {
       ...context,
       requestId: randomUUID(),
