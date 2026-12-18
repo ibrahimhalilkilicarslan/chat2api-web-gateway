@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
-FROM node:26.14.0-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS build
+FROM node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS build
 
 WORKDIR /app
 
@@ -28,7 +28,7 @@ RUN pnpm lint \
   && pnpm security:check \
   && pnpm prune --prod
 
-FROM node:26.14.0-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS runtime
+FROM node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS runtime
 
 ARG VCS_REF
 LABEL org.opencontainers.image.revision="${VCS_REF}"
@@ -39,9 +39,14 @@ ENV PORT=8080
 ENV CHAT2API_DATABASE_PATH=/data/chat2api.sqlite
 WORKDIR /app
 
+# The digest-pinned base can trail Debian security fixes, so each release build
+# applies the current bookworm-security updates. The gateway runs with node
+# alone; the bundled npm and its dependencies are removed from the runtime.
 RUN apt-get update \
+  && apt-get upgrade -y --no-install-recommends \
   && apt-get install -y --no-install-recommends ca-certificates tini \
   && rm -rf /var/lib/apt/lists/* \
+  && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx \
   && groupadd --gid 10001 chat2api \
   && useradd --uid 10001 --gid chat2api --home-dir /nonexistent --shell /usr/sbin/nologin chat2api \
   && install -d -o chat2api -g chat2api -m 0700 /data

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Security
+
+- Run on the Node.js 26.15.0 security release and apply current Debian
+  `bookworm-security` updates in the runtime image
+- Remove npm, npx and their bundled `tar` from the runtime image; the container
+  smoke test now rejects a runtime package manager or a Node.js version that
+  differs from `.node-version`
+- Update the development toolchain to patched `vite` 8.1.7, `vitest` 4.1.12,
+  `concurrently` 10.0.7, `cross-spawn` 7.1.2, `shell-quote` 1.12.0 and
+  `source-map-js` 1.3.0, and the production `semver` path to 7.8.6
+
 ## 2.2.1 - 2026-07-30
 
 ### Security

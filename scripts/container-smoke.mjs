@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { execFile } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
@@ -10,6 +11,9 @@ const image = process.env.CHAT2API_SMOKE_IMAGE ?? 'chat2api-web-gateway:local'
 const suffix = `${process.pid}-${randomBytes(4).toString('hex')}`
 const containerName = `chat2api-smoke-${suffix}`
 const invalidConfigContainerName = `chat2api-invalid-config-${suffix}`
+const pinnedNodeVersion = readFileSync(new URL('../.node-version', import.meta.url), 'utf8').trim()
+// The runtime needs only node; npm and its bundled dependencies stay out of the image.
+const runtimePackageManagerPaths = ['/usr/local/bin/npm', '/usr/local/bin/npx', '/usr/local/lib/node_modules']
 
 async function docker(args, options = {}) {
   return execFileAsync('docker', args, {
@@ -269,6 +273,21 @@ async function run() {
     }
     assert.equal(applicationWriteRejected, true, 'Read-only application filesystem accepted a write.')
 
+    const { stdout: runtimeInspection } = await docker([
+      'exec',
+      containerName,
+      'node',
+      '-e',
+      `process.stdout.write(JSON.stringify({
+        node: process.version,
+        packageManagers: ${JSON.stringify(runtimePackageManagerPaths)}
+          .filter((path) => require('node:fs').existsSync(path)),
+      }))`,
+    ])
+    const runtime = JSON.parse(runtimeInspection)
+    assert.equal(runtime.node, `v${pinnedNodeVersion}`, 'Runtime Node.js differs from .node-version.')
+    assert.deepEqual(runtime.packageManagers, [], 'Runtime image still ships a package manager.')
+
     const databaseInspectionScript = `
       import { createHash } from 'node:crypto';
       import Database from 'better-sqlite3';
@@ -345,6 +364,8 @@ async function run() {
       adminSessionAndCsrf: 'pass',
       nonRoot: 'pass',
       readOnlyRootFilesystem: 'pass',
+      pinnedNodeRuntime: runtime.node,
+      noRuntimePackageManager: 'pass',
       droppedCapabilities: 'pass',
       hashedBootstrapKey: 'pass',
       metadataOnlyRequestLogs: 'pass',

@@ -78,6 +78,16 @@ Build the candidate from a Git commit with `scripts/ops/build-release-image.sh H
 with the full revision. Use the resulting SHA tag and OCI digest for the smoke
 test. Store the platform-specific image descriptor on the same Docker host.
 
+The runtime stage starts from the digest-pinned Node image named by
+`.node-version` and applies the current Debian `bookworm-security` updates
+during each build. A rebuild of the same commit can therefore contain newer
+Debian packages; the recorded image ID identifies the tested result. The
+runtime keeps only `node`: npm, npx and their bundled packages are removed,
+and `pnpm smoke:container` fails if they return or if the runtime Node.js
+version differs from `.node-version`. On the shared host, run the build
+through a memory-capped BuildKit builder selected with `BUILDX_BUILDER`, so
+the tests and bundling inside the build stay within the job budget.
+
 After testing the image on the deployment host, record its full source SHA
 in the image tag and `SOURCE_COMMIT` in `compose.production.yaml`. Record
 the Docker image ID and OCI digest under `x-chat2api-release`. Publish this
