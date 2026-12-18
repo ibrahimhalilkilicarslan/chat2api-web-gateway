@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Capture the single-service Coolify Compose layout used by this gateway.
 set -euo pipefail
+export LC_ALL=C # byte-wise regex ranges; tr_TR collates i/I outside [a-z] and [A-Z]
 umask 077
 export -n COOLIFY_TOKEN
 [[ $# == 3 || $# == 4 ]] || { echo 'usage: capture-compose.sh CONTAINER NEW_DIRECTORY NEW_SECRET_ENV_PATH [REFERENCE_ENV]' >&2; exit 2; }

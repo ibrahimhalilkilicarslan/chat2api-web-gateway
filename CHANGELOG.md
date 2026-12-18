@@ -13,6 +13,12 @@
   `concurrently` 10.0.7, `cross-spawn` 7.1.2, `shell-quote` 1.12.0 and
   `source-map-js` 1.3.0, and the production `semver` path to 7.8.6
 
+### Fixed
+
+- Host operations scripts run their input validation in the C locale; under
+  `tr_TR.UTF-8` the `[A-Za-z]` ranges rejected valid Coolify UUIDs, Docker
+  volume names and event names containing `i`. `pnpm ops:check` enforces it
+
 ## 2.2.1 - 2026-07-30
 
 ### Security

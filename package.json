@@ -36,7 +36,7 @@
     "restore:drill": "node scripts/restore-drill.mjs",
     "licenses:check": "node scripts/license-audit.mjs",
     "history:scan": "bash scripts/history-secret-scan.sh",
-    "ops:check": "bash -c 'set -e; for script in scripts/*.sh scripts/ops/*.sh; do bash -n \"$script\"; done'",
+    "ops:check": "bash -c 'set -e; for script in scripts/*.sh scripts/ops/*.sh; do bash -n \"$script\"; done; for script in scripts/ops/*.sh; do grep -qE \"^export LC_ALL=C( |$)\" \"$script\" || { echo \"$script must export LC_ALL=C before validating input\" >&2; exit 1; }; done'",
     "smoke:container": "node scripts/container-smoke.mjs",
     "smoke:remote": "node scripts/remote-smoke.mjs",
     "smoke:compat": "node scripts/compatibility-smoke.mjs",
