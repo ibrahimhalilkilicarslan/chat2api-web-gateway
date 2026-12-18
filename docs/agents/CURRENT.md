@@ -1,22 +1,26 @@
-# Gateway checkpoint · 2026-12-06
+# Gateway checkpoint · 2026-12-18
 
-Application commit `68f805d` preserves conversations in the DeepSeek account.
-Lease expiry, cancellation and credential replacement discard only local
-references. A validated replacement for a rejected session restores routing.
-The adapter and pool regressions use a simulated provider. All 180 tests and
-the isolated container acceptance passed with Node 26.14.0 and pnpm 12.25.1.
+Application commit `94f9ae4` closes the 18 December image and lockfile
+findings. It runs Node.js 26.15.0 on the digest-pinned bookworm-slim base,
+applies current `bookworm-security` updates and removes npm from the
+runtime. Patched development packages clear every high and critical
+lockfile finding. Tests passed with Node 26.15.0 and pnpm 12.25.1: 180 unit
+tests, the isolated container smoke and GitHub CI.
 
-The Gateway operator chose GitHub main and Coolify for this release. The
-production manifest pins the application's source SHA, image ID and OCI
-digest. The separate manifest commit controls deployment. Check the latest
-private `accepted.json` for the running identity and the exact rollback
-target. The production manifest sets `CHAT2API_DEEPSEEK_SESSION_TTL_MS=0`
-so each DeepSeek completion opens a separate conversation. Operational
-monitoring uses a models-only API key for the external readiness,
-authentication and model-list checks.
+Candidate image `sha256:972c79a420f0…` (revision `94f9ae4`) is built on the
+deployment host. Trivy 0.77.0 with the 18 December database reports 10 high
+or critical records in it, none with an available fix. The running image
+had 50 such records. The production manifest pins the candidate. Each
+DeepSeek completion still opens a separate provider conversation.
 
-The original Git work and the previous production image have verified private
-recovery copies. The earlier image's source revision is unproven. Encrypted
-online SQLite backups passed isolated restore, integrity and foreign-key
-checks. See `docs/deployment.md`, `docs/operations.md` and the ownership and
-authorization decisions in `docs/agents/DECISIONS.md`.
+Deployment status: `scripts/ops/release-coolify.sh` waits for a valid
+credential in the private Coolify client environment before it pins and
+deploys the manifest revision. Production still runs `4673cad2150c`
+(revision `68f805d`), which remains the rollback target. After the release,
+check the newest private `accepted.json`.
+
+Open suggestion: `gcr.io/distroless/nodejs26-debian13` reports no high or
+critical OS records. It needs a tini replacement, shell-free operations and
+a pinned Node version. Apply it only with a separate operator decision
+(GW-05). See `docs/deployment.md`, `docs/operations.md` and
+`docs/agents/DECISIONS.md`.

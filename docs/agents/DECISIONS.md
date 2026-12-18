@@ -37,3 +37,13 @@ issuing a models-only monitoring key. The Connector keeps its existing
 release and local checkpoint. The Gateway preserves provider conversations
 when a request completes, a lease expires or a credential changes. Provider
 account restrictions continue to apply.
+
+## GW-05 · 2026-12-18 · Security refresh release
+
+The operator authorized closing the 18 December image findings through the
+established test and Coolify release, with brief downtime accepted. The
+release keeps the existing container hardening, service, volume and
+environment. The runtime image ships Node.js without npm and applies
+current Debian security updates at build time. Replacing the Debian slim
+base with a smaller image, such as distroless, requires a separate operator
+decision.
