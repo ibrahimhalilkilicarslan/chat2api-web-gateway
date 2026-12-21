@@ -47,3 +47,11 @@ environment. The runtime image ships Node.js without npm and applies
 current Debian security updates at build time. Replacing the Debian slim
 base with a smaller image, such as distroless, requires a separate operator
 decision.
+
+## GW-06 · 2026-12-22 · Gateway security release
+
+The operator authorized publishing the reviewed Gateway security fix to
+public `main` and deploying it through the existing Coolify process with
+a brief interruption. Retain the single replica, routing, data volume
+and credentials. Keep the companion Connector work local. Provider
+inference remains outside this release.

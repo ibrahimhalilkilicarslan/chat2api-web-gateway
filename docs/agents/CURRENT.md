@@ -1,19 +1,22 @@
-# Gateway checkpoint · 2026-12-18
+# Gateway checkpoint · 2026-12-22
 
-Production runs application commit `94f9ae4` from manifest `30afc1c`,
-accepted on 18 December 2026 through `scripts/ops/release-coolify.sh`. The
-image runs Node.js 26.15.0 on the digest-pinned bookworm-slim base, applies
-current `bookworm-security` updates and ships no npm. Patched development
-packages clear every high and critical lockfile finding. Tests passed with
-Node 26.15.0 and pnpm 12.25.1: 180 unit tests, the isolated container smoke,
-GitHub CI, the remote smoke and the host health check.
+The production manifest selects application commit `9b57da9`. Its
+digest-pinned Node.js 26.15.1 image fixes CVE-2026-143945. Both image
+stages share the same base. The runtime applies Debian security updates
+and ships no npm. The pnpm 12.30.1 frozen install, all 180 tests, full
+dependency audit and isolated image smoke passed. The smoke checks the
+running Node version and bounds both test containers.
 
-Trivy 0.77.0 with the 18 December database reports 10 high or critical
-records in the running image, none with an available fix. The previous
-image had 50 such records. The previous image remains on the host as the
-rollback target; check the newest private `accepted.json` and its
-`previous/runtime.json`. Each DeepSeek completion still opens a separate
-provider conversation.
+Trivy 0.77.0 with the 21 December database reports the same 10 high or
+critical Debian package records across seven CVEs as in the previous
+image. None has an available package fix. See the Debian tracker for
+the MiniZip build exclusion in CVE-2023-45853.
+
+Verify deployment using the private `current-release/accepted.json` and
+the running image ID. The 18 December release used source `94f9ae4`
+and manifest `30afc1c`. Keep the prior image for recovery as described
+in `previous/runtime.json`. Each DeepSeek completion still opens a
+separate provider conversation.
 
 Host operations scripts export `LC_ALL=C`; the host default locale
 `tr_TR.UTF-8` otherwise breaks their `[A-Za-z]` validation. The installed
