@@ -11,6 +11,14 @@ const image = process.env.CHAT2API_SMOKE_IMAGE ?? 'chat2api-web-gateway:local'
 const suffix = `${process.pid}-${randomBytes(4).toString('hex')}`
 const containerName = `chat2api-smoke-${suffix}`
 const invalidConfigContainerName = `chat2api-invalid-config-${suffix}`
+const smokeLimits = [
+  '--rm',
+  '--label', 'chat2api-web-gateway.temporary=smoke',
+  '--pids-limit', '128',
+  '--memory', '512m',
+  '--memory-swap', '512m',
+  '--cpus', '1',
+]
 const pinnedNodeVersion = readFileSync(new URL('../.node-version', import.meta.url), 'utf8').trim()
 // The runtime needs only node; npm and its bundled dependencies stay out of the image.
 const runtimePackageManagerPaths = ['/usr/local/bin/npm', '/usr/local/bin/npx', '/usr/local/lib/node_modules']
@@ -108,6 +116,7 @@ async function run() {
     await docker([
       'run',
       '--detach',
+      ...smokeLimits,
       '--name',
       containerName,
       '--read-only',
@@ -119,12 +128,6 @@ async function run() {
       'ALL',
       '--security-opt',
       'no-new-privileges',
-      '--pids-limit',
-      '128',
-      '--memory',
-      '512m',
-      '--cpus',
-      '1',
       '--publish',
       `127.0.0.1:${port}:8080`,
       ...environmentArguments(environment),
@@ -331,7 +334,7 @@ async function run() {
     try {
       await docker([
         'run',
-        '--rm',
+        ...smokeLimits,
         '--name',
         invalidConfigContainerName,
         '--read-only',

@@ -216,7 +216,7 @@ before production use. Report vulnerabilities privately through
 
 ## Development
 
-Requirements: Node.js `26.15.0` and pnpm `12.25.1`.
+Requirements: Node.js `26.15.1` and pnpm `12.30.1`.
 
 ```bash
 mise exec -- pnpm install --frozen-lockfile

@@ -4,8 +4,12 @@
 
 ### Security
 
-- Run on the Node.js 26.15.0 security release and apply current Debian
-  `bookworm-security` updates in the runtime image
+- Pin both image stages and local development to Node.js 26.15.1 to fix
+  CVE-2026-143945 in JSON parsing. Use pnpm 12.30.1 for the tarball
+  handling fix in GHSA-pr7v-3fmr-r8wp.
+- Update ESLint and typescript-eslint to remove the affected minimatch 10
+  dependency from development tools.
+- Apply current Debian `bookworm-security` updates in the runtime image
 - Remove npm, npx and their bundled `tar` from the runtime image; the container
   smoke test now rejects a runtime package manager or a Node.js version that
   differs from `.node-version`
