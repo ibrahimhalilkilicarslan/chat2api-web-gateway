@@ -1,16 +1,11 @@
-# Gateway checkpoint · 2026-12-22
+# Gateway checkpoint · 2026-12-30
 
-The production manifest selects application commit `9b57da9`. Its
-digest-pinned Node.js 26.15.1 image fixes CVE-2026-143945. Both image
-stages share the same base. The runtime applies Debian security updates
-and ships no npm. The pnpm 12.30.1 frozen install, all 180 tests, full
-dependency audit and isolated image smoke passed. The smoke checks the
-running Node version and bounds both test containers.
-
-Trivy 0.77.0 with the 21 December database reports the same 10 high or
-critical Debian package records across seven CVEs as in the previous
-image. None has an available package fix. See the Debian tracker for
-the MiniZip build exclusion in CVE-2023-45853.
+The production manifest selects application commit `dc10f38`.
+Axios 1.23.0 replaces 1.21.1. Node.js 26.15.1 and pnpm 12.30.1 stay pinned.
+The frozen install, all 180 tests, full dependency audit, license and
+security checks and isolated image smoke passed. The previous manifest
+`99c03b1` selects `9b57da9`. Verify actual deployment against the
+private acceptance record before treating a new revision as live.
 
 Verify deployment using the private `current-release/accepted.json` and
 the running image ID. The 18 December release used source `94f9ae4`

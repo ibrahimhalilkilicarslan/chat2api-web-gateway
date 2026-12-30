@@ -1,17 +1,17 @@
 name: chat2api-web-gateway
 
 x-chat2api-release:
-  image_id: sha256:df29330977f062077be80b4ec2f094d770d4691a22ffcbfe3671398a13e4a8c7
-  digest: sha256:df29330977f062077be80b4ec2f094d770d4691a22ffcbfe3671398a13e4a8c7
+  image_id: sha256:4d0d4a1595dba5e9a08f631dcf0b3e473a7829ccf38eb15aed0bf39f40a13a95
+  digest: sha256:4d0d4a1595dba5e9a08f631dcf0b3e473a7829ccf38eb15aed0bf39f40a13a95
 
 services:
   gateway:
-    image: chat2api-web-gateway:9b57da9b09df883148fd413e464f76844444e2bc  # gitleaks:allow (verified Git commit ID)
+    image: chat2api-web-gateway:dc10f38ed28588304e686b0a7e0a804a6b3541af  # gitleaks:allow (verified Git commit ID)
     pull_policy: never
     restart: unless-stopped
     environment:
       NODE_ENV: production
-      SOURCE_COMMIT: 9b57da9b09df883148fd413e464f76844444e2bc
+      SOURCE_COMMIT: dc10f38ed28588304e686b0a7e0a804a6b3541af
       CHAT2API_HOST: 0.0.0.0
       PORT: 8080
       CHAT2API_DATABASE_PATH: /data/chat2api.sqlite
