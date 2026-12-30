@@ -4,6 +4,9 @@
 
 ### Security
 
+- Update Axios to 1.23.0 for GHSA-4vhc-5rcx-96xx and GHSA-7fv8-vcrp-2rqm.
+  The gateway keeps its existing provider and session policy.
+
 - Pin both image stages and local development to Node.js 26.15.1 to fix
   CVE-2026-143945 in JSON parsing. Use pnpm 12.30.1 for the tarball
   handling fix in GHSA-pr7v-3fmr-r8wp.

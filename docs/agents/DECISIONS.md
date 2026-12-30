@@ -55,3 +55,10 @@ public `main` and deploying it through the existing Coolify process with
 a brief interruption. Retain the single replica, routing, data volume
 and credentials. Keep the companion Connector work local. Provider
 inference remains outside this release.
+
+## GW-07 · 2026-12-30 · Gateway dependency release
+
+The owner requested an update and production release of the Gateway.
+Use the established main branch and Coolify process for the Axios fix.
+Preserve routing, storage, credentials, the single replica and the current
+Connector distribution. Provider inference remains outside this release.
